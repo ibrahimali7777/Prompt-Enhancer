@@ -15,7 +15,7 @@ for (const size of [180, 192, 512]) {
     const { THEMES } = await import(`${base}themes.js`);
     const l = createLiquid(document.querySelector('canvas'));
     l.setCalm(true);
-    l.setTheme(THEMES.lagoon);
+    l.setTheme(THEMES.light);
   }, url);
   await page.waitForTimeout(500);
   await page.screenshot({ path: path.join(folder, 'icons', `${size}.png`) });

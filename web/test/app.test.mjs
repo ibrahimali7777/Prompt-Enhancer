@@ -46,7 +46,7 @@ async function start(saved = { met: true, key: 'AIza-test' }, { glass = false } 
 test('first start: theme, a wrong key, then the right one', { concurrency: true }, async () => {
   const t = await start({});
   await t.page.tap('#next');
-  await t.page.tap('#step-2 [data-theme=dusk]');
+  await t.page.tap('#step-2 [data-theme=sakura]');
   await t.page.tap('#next');
   t.status = 400;
   await t.page.fill('#welcome .key', 'wrong');
@@ -56,7 +56,7 @@ test('first start: theme, a wrong key, then the right one', { concurrency: true 
   await t.page.fill('#welcome .key', ' AIza-right ');
   await t.page.tap('#next');
   await t.page.waitForSelector('#home', { state: 'visible' });
-  assert.deepEqual(await t.page.evaluate(() => [localStorage['dewdrop.key'], localStorage['dewdrop.theme']]), ['"AIza-right"', '"dusk"']);
+  assert.deepEqual(await t.page.evaluate(() => [localStorage['dewdrop.key'], localStorage['dewdrop.theme']]), ['"AIza-right"', '"sakura"']);
   await t.done();
 });
 

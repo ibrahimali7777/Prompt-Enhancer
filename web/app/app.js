@@ -17,11 +17,11 @@ const store = {
 let key = store.get('key', '');
 let target = store.get('target', 'chatgpt');
 let style = store.get('style', 'auto');
-let theme = store.get('theme', 'lagoon');
+let theme = store.get('theme', 'light');
 let recent = store.get('recent', []);
 if (!(target in TARGETS)) target = 'chatgpt';
 if (!(style in STYLES)) style = 'auto';
-if (!(theme in THEMES)) theme = 'lagoon';
+if (!(theme in THEMES)) theme = 'light';
 
 // ---------- Look ----------
 
@@ -29,15 +29,18 @@ const liquid = createLiquid($('liquid'));
 if (!liquid) root.classList.add('plain');
 const wake = () => liquid?.wake();
 
+const sky = (t) => t.silk ? `linear-gradient(150deg, ${t.sky[0]}, ${t.sky[1]} 45%, ${t.sky[2]} 80%, ${t.sky[3]})` : `linear-gradient(${t.sky[0]}, ${t.sky[1]} 18%, ${t.sky[2]} 42%, ${t.sky[3]} 92%)`;
+
 function setTheme(name) {
   theme = name;
   store.set('theme', name);
   const t = THEMES[name];
   root.style.setProperty('--accent', t.accent);
-  root.style.setProperty('--on', t.on);
-  t.wall.forEach((c, i) => root.style.setProperty(`--w${i}`, c));
-  root.classList.toggle('light', Boolean(t.light));
-  document.querySelector('meta[name=theme-color]').content = t.wall[0];
+  root.style.setProperty('--ink', t.text);
+  root.style.setProperty('--soft', t.soft);
+  root.classList.toggle('dark', Boolean(t.dark));
+  root.style.setProperty('--sky', sky(t));
+  document.querySelector('meta[name=theme-color]').content = t.sky[0];
   for (const b of document.querySelectorAll('.theme')) b.setAttribute('aria-checked', b.dataset.theme === name);
   liquid?.setTheme(t);
 }
@@ -58,7 +61,11 @@ for (const place of document.querySelectorAll('.themes')) {
     b.dataset.theme = name;
     b.setAttribute('role', 'radio');
     const swatch = document.createElement('i');
-    swatch.style.background = `radial-gradient(circle at 74% 74%, ${t.accent} 0 14%, transparent 15%), linear-gradient(150deg, ${t.wall[0]}, ${t.wall[1]} 45%, ${t.wall[2]} 80%, ${t.wall[3]})`;
+    const light = ([c, strong], at) => `radial-gradient(circle at ${at}, ${c}${Math.round(strong * 255).toString(16).padStart(2, '0')}, transparent 60%)`;
+    swatch.style.background = `${light(t.glow[0], '90% 10%')}, ${light(t.glow[1], '0 50%')}, ${sky(t)}`;
+    const drop = document.createElement('u');
+    drop.style.background = `linear-gradient(150deg, ${t.accent} 30%, ${t.other})`;
+    swatch.append(drop);
     b.append(swatch, t.name);
     b.onclick = () => setTheme(name);
     place.append(b);
@@ -95,7 +102,31 @@ let recording = null;
 let job = 0; // counts up, so a late answer to a cancelled wish is dropped
 let editable = Boolean(native?.canReplace?.()); // started from selected text in another app
 
-const icon = (node, name) => node.querySelector('use').setAttribute('href', `#i-${name}`);
+// One picture turns into the next.
+function icon(node, name) {
+  const use = node.querySelector('use');
+  if (use.getAttribute('href') === `#i-${name}`) return;
+  use.setAttribute('href', `#i-${name}`);
+  if (!root.classList.contains('calm')) {
+    use.parentNode.animate([{ transform: 'scale(.3) rotate(-50deg)', opacity: 0, filter: 'blur(6px)' }, { transform: 'none', opacity: 1, filter: 'none' }], { duration: 420, easing: 'cubic-bezier(.2, 1.4, .4, 1)' });
+  }
+}
+
+// Every glass button answers a tap: the glass wobbles and its picture moves once.
+document.addEventListener('pointerdown', (e) => {
+  const button = e.target.closest('button');
+  const glass = button?.dataset.glass ?? button?.querySelector('[data-glass]')?.dataset.glass;
+  if (glass) liquid?.tap(glass);
+});
+document.addEventListener('click', (e) => {
+  const button = e.target.closest('button');
+  const picture = button?.querySelector('use')?.getAttribute('href').slice(3);
+  if (!picture) return;
+  button.classList.remove('tapped');
+  void button.offsetWidth;
+  button.dataset.picture = picture;
+  button.classList.add('tapped');
+}, true);
 
 function show(next) {
   state = next;
@@ -217,7 +248,11 @@ $('left').onclick = () => (state === 'ready' ? discard() : openSheet('style'));
 $('right').onclick = async () => {
   if (state === 'listening') stopAll();
   else if (state !== 'ready') openSheet('recent');
-  else say(await copy($('prompt').textContent.trim()) ? 'Copied' : 'Hold the text to copy it', 1800);
+  else if (await copy($('prompt').textContent.trim())) {
+    say('Copied', 1800);
+    icon($('right'), 'check');
+    setTimeout(() => { if (state === 'ready') icon($('right'), 'copy'); }, 1600);
+  } else say('Hold the text to copy it', 1800);
 };
 $('mic').onclick = listen;
 $('tray').onsubmit = (e) => e.preventDefault();
@@ -306,15 +341,24 @@ function openSheet(page) {
   if (page === 'recent') listRecent();
   if (page === 'settings') keyState();
   $('sheet-body').scrollTop = 0;
+  // The sheet pours out of the button that was pressed.
+  const from = { settings: 'gear', style: 'left', recent: 'right' }[page];
+  const start = document.querySelector(`[data-glass=${from}]`).getBoundingClientRect();
+  $('sheet').dataset.from = from;
+  $('sheet').classList.remove('leaving');
   app.classList.add('sheet-open');
   $('veil').hidden = $('sheet').hidden = false;
+  const place = $('sheet').getBoundingClientRect();
+  $('sheet').style.setProperty('--from', `${start.left + start.width / 2 - place.left}px ${start.top + start.height / 2 - place.top}px`);
   $('close').focus({ preventScroll: true, focusVisible: false });
   wake();
 }
 function closeSheet() {
-  if ($('sheet').hidden) return;
+  if ($('sheet').hidden || $('sheet').classList.contains('leaving')) return;
   app.classList.remove('sheet-open');
-  $('veil').hidden = $('sheet').hidden = true;
+  $('veil').hidden = true;
+  $('sheet').classList.add('leaving'); // the words go first, the glass flows back
+  setTimeout(() => { if ($('sheet').classList.contains('leaving')) $('sheet').hidden = true; }, root.classList.contains('calm') ? 0 : 170);
   cameFrom?.focus?.({ preventScroll: true, focusVisible: false });
   wake();
 }

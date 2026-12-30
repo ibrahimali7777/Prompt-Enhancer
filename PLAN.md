@@ -49,14 +49,17 @@ island** at the top, just under Apple's, and hands the prompt over by opening th
 Everything is one liquid. Glass shapes bend the wallpaper behind them, and flow together
 when they come close, as drops do. The same drop is the logo, the microphone and the island.
 
-| Theme | Feeling |
-|---|---|
-| **Lagoon** | Deep sea blue with turquoise light |
-| **Dawn** | Peach and rose, early sun |
-| **Meadow** | Wet green leaves |
-| **Dusk** | Plum sky, last orange light |
-| **Midnight** | Black with the orange of the Dynamic Island |
-| **Frost** | White and icy, dark text |
+| Theme | From | Feeling |
+|---|---|---|
+| **NextChair** (first choice) | NextChair, light | Steel-blue sky that turns white |
+| **Pearl** | Rally | Pale blue with coral and violet light |
+| **Sakura** | Rally | Soft pink |
+| **Snow** | Rally | Nearly white |
+| **Grey** | NextChair, grey | Quiet silver |
+| **Frost** | New | White and icy blue folds |
+| **Midnight** | New | Black with the orange of the Dynamic Island |
+
+One rule everywhere: a calm background, near-black words, and only the drop has a strong colour.
 
 ## Movement
 
@@ -66,7 +69,8 @@ when they come close, as drops do. The same drop is the logo, the microphone and
 | Listening | The drop swells with your voice |
 | Thinking | The drop stirs |
 | Ready | The answer pours out of the drop into a card |
-| Sent | The card shrinks back up into the island |
+| Opening a page | It pours out of the button you pressed, and flows back into it |
+| Any tap | The glass gives way like jelly, and the picture on it moves once |
 
 ## Sign-in
 

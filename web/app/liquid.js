@@ -14,29 +14,53 @@ uniform float scale;    // real pixels per page pixel
 uniform float time;
 uniform float level;    // how loud the voice is
 uniform float stir;     // thinking
-uniform float paper;    // 1 for the light theme
-uniform vec3 wall[4];
+uniform vec3 sky[4];    // top to bottom
+uniform vec4 glow[3];   // soft lights: colour and strength
 uniform vec3 accent;
+uniform vec3 other;
+uniform float silk;     // folds instead of a sky
+uniform float dark;
 uniform vec4 box[${MAX}];   // middle, half size
-uniform vec4 more[${MAX}];  // corner, is the drop, 0, 0
+uniform vec4 more[${MAX}];  // corner, is the drop, how much it wobbles, 0
 
-// Folded silk under water: every fold has one crisp lit edge and falls away softly.
-// "soft" blurs it, which is how the glass looks frosted without a real blur.
-vec3 wallpaper(vec2 at, float soft) {
+// Folded silk: every fold has one crisp lit edge and falls away softly. "soft" blurs it.
+vec3 folds(vec2 at, float soft) {
   vec2 q = at / max(size.x, size.y * .56);
   float t = time * .03;
   q += .16 * vec2(sin(q.y * 2.4 + t * 1.7), cos(q.x * 2.3 - t * 1.3));
   float hill = .5 + .5 * sin(q.x * 1.9 - q.y * 1.7 + 1.0 + t);
-  vec3 c = mix(wall[0], wall[1], smoothstep(.05, .9, hill));
+  vec3 c = mix(sky[0], sky[1], smoothstep(.05, .9, hill));
   float u = q.y * .62 - q.x * .42 + .17 * sin(q.x * 2.7 + q.y * .9 + t * 2.) + .06 * sin(q.x * 5.3 - t * 3.) + .27;
   float f = fract(u * 1.25);
-  float edge = mix(.012, .22, soft);
-  float lit = smoothstep(0., edge, f) * pow(1. - f, 2.6);
+  float lit = smoothstep(0., mix(.012, .22, soft), f) * pow(1. - f, 2.6);
   float side = .16 + .84 * smoothstep(-.1, 1.35, q.x + .3 * sin(q.y * 3. + t));
-  c = mix(c, wall[2], lit * .95 * side);
-  c = mix(c, wall[3], pow(lit, 3.2) * .62 * side);
-  c *= mix(vec3(1.), mix(vec3(.66), wall[0], paper), smoothstep(.45, 1., f) * (1. - soft * .5));
+  c = mix(c, sky[2], lit * .95 * side);
+  c = mix(c, sky[3], pow(lit, 3.2) * .62 * side);
+  return c * mix(vec3(1.), mix(sky[0] * .5 + .5, vec3(.66), dark), smoothstep(.45, 1., f) * (1. - soft * .5));
+}
+
+// A pale sky with three soft lights that drift slowly.
+vec3 air(vec2 at) {
+  vec2 q = at / size;
+  float t = time * .05;
+  q.y += .03 * sin(q.x * 3. + t * 2.);
+  vec3 c = mix(sky[0], sky[1], smoothstep(0., .18, q.y));
+  c = mix(c, sky[2], smoothstep(.18, .42, q.y));
+  c = mix(c, sky[3], smoothstep(.42, .92, q.y));
+  vec2 wide = vec2(size.x / size.y, 1.) * 1.55;
+  vec2 a = (q - vec2(.86 + .10 * sin(t * 1.3), .16 + .05 * cos(t))) * wide;
+  vec2 b = (q - vec2(.04 + .10 * cos(t * 1.1), .47 + .07 * sin(t * .9))) * wide;
+  vec2 d = (q - vec2(.92 + .12 * sin(t * .8 + 2.), .82 + .05 * cos(t * 1.2))) * wide;
+  c = mix(c, glow[0].rgb, glow[0].a * exp(-dot(a, a) * 7.));
+  c = mix(c, glow[1].rgb, glow[1].a * exp(-dot(b, b) * 6.));
+  c = mix(c, glow[2].rgb, glow[2].a * exp(-dot(d, d) * 6.));
   return c;
+}
+
+vec3 wallpaper(vec2 at, float soft) {
+  if (silk < .01) return air(at);
+  if (silk > .99) return folds(at, soft);
+  return mix(air(at), folds(at, soft), silk);
 }
 
 float shape(vec2 at, vec4 b, vec4 m) {
@@ -45,7 +69,7 @@ float shape(vec2 at, vec4 b, vec4 m) {
   if (m.y > .5) {
     float a = atan(q.y, q.x);
     float wave = sin(a * 3. + time * 3.1) * .6 + sin(a * 5. - time * 4.3) * .4;
-    return length(q / b.zw) * min(b.z, b.w) - min(b.z, b.w) - wave * (1.2 + level * 9. + stir * 4.);
+    return length(q / b.zw) * min(b.z, b.w) - min(b.z, b.w) - wave * (1.2 + level * 9. + stir * 4. + m.z);
   }
   // Rounder than a circle at the corners, like Apple's.
   float r = min(m.x, min(b.z, b.w));
@@ -72,29 +96,29 @@ void main() {
   float d = all(at);
   float below = all(at - vec2(0., 10.)); // its shadow falls down a little
   vec3 c = wallpaper(at, 0.);
-  c *= 1. - mix(.34, .13, paper) * exp(-max(below, 0.) / 15.) * step(0., d);
+  // A soft shadow in the colour of the sky, never grey.
+  vec3 shade = c * c * mix(vec3(.62), accent, .12);
+  c = mix(c, shade, .30 * exp(-max(below, 0.) / 13.) * step(0., d));
 
   if (d < 1.) {
     float e = .75;
     vec2 n = vec2(all(at + vec2(e, 0.)) - d, all(at + vec2(0., e)) - d);
     n /= max(length(n), .0001);
     float deep = max(0., -d);
-    float bend = exp(-deep / 9.) * 46. + exp(-deep / 34.) * 12.;
-    vec2 to = at - n * bend;
+    // The edge gathers the colours from far around it.
+    float bend = mix(exp(-deep / 8.) * 110. + exp(-deep / 30.) * 26., exp(-deep / 9.) * 46. + exp(-deep / 34.) * 12., silk);
     float soft = smoothstep(0., 20., deep);
-    vec3 g = vec3(wallpaper(to - n * bend * .10, soft).r, wallpaper(to, soft).g, wallpaper(to + n * bend * .10, soft).b);
-
-    // Dark themes get a little darker behind white text, the light one a little whiter.
-    float edge = exp(-deep / 7.);
-    g = mix(mix(g * .66 + .035, g * 1.12, edge), mix(g, vec3(1.), .55), paper);
+    vec2 to = at - n * bend;
+    vec3 g = vec3(wallpaper(to - n * bend * .12, soft).r, wallpaper(to, soft).g, wallpaper(to + n * bend * .12, soft).b);
+    vec3 night = mix(g * .66 + .035, g * 1.12, exp(-deep / 7.)); // darker behind white text
+    g = mix(mix(g, vec3(1.), .66 - .34 * exp(-deep / 6.)), night, dark);
 
     // Light comes from the top left and leaves at the bottom right.
     vec2 sun = normalize(vec2(-.5, -.86));
     float facing = dot(n, sun);
-    float lip = exp(-deep * deep / 1.1);
-    float shine = lip * (.10 + .85 * pow(max(facing, 0.), 2.2) + .38 * pow(max(-facing, 0.), 3.)) + exp(-deep / 9.) * .12 * max(facing, 0.);
-    g += shine * mix(vec3(1.), wall[3], .25) * mix(1., .75, paper);
-    g -= paper * lip * .09;
+    float lip = exp(-deep * deep / 1.3);
+    g = mix(g, vec3(1.), lip * mix(.45 + .55 * abs(facing), .12 + .80 * pow(max(facing, 0.), 2.) + .34 * pow(max(-facing, 0.), 3.), dark));
+    g -= .055 * (1. - dark) * exp(-pow(deep - 3.2, 2.) / 5.) * (1. - .7 * max(facing, 0.));
 
     for (int i = 0; i < ${MAX}; i++) {
       if (more[i].y < .5 || box[i].z < 1.) continue;
@@ -103,17 +127,16 @@ void main() {
       vec2 q = (at - box[i].xy) / box[i].zw;
       float far = min(dot(q, q), 1.);
       float up = dot(q, sun); // 1 where the light comes in
-      vec3 deepest = accent * accent * .42 + accent * .10;
-      vec3 w = mix(deepest, accent, smoothstep(.85, -.15, up));
-      w += (wall[3] * .5 + .5) * pow(max(-up, 0.), 3.) * smoothstep(1., .55, far) * .55;
-      w = mix(w, g, .10 + .30 * pow(far, 5.));
-      w += .20 * smoothstep(.72, .98, up) * smoothstep(1.02, .8, far);
-      vec2 s = q - sun * .60;
+      float swirl = up + .22 * sin(q.x * 2.6 + time * .7) + .16 * sin(q.y * 3.1 - time * .5);
+      vec3 w = mix(other, accent, smoothstep(-.75, .55, swirl));
+      w = mix(w, w * w * .9, .42 * smoothstep(.1, 1., up)); // deeper where the light comes in
+      w += vec3(.95) * pow(max(-up, 0.), 3.) * smoothstep(1., .5, far) * .42;
+      w = mix(w, vec3(1.), .20 * pow(far, 7.));
+      vec2 s = q - sun * .62;
       s = vec2(dot(s, vec2(-sun.y, sun.x)), dot(s, sun)); // a window's bent reflection
       s.y += s.x * s.x * .55;
-      w += .85 * smoothstep(1., .35, length(s / vec2(.30, .115)));
-      w += lip * .30;
-      g = mix(g, w, in_);
+      w += .75 * smoothstep(1., .2, length(s / vec2(.32, .12)));
+      g = mix(g, min(w, 1.), in_);
     }
     c = mix(c, g, smoothstep(.6, -.6, d * min(scale, 1.5)));
   }
@@ -144,7 +167,7 @@ export function createLiquid(canvas) {
   gl.enableVertexAttribArray(0);
   gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
   const at = (name) => gl.getUniformLocation(program, name);
-  const U = Object.fromEntries(['size', 'scale', 'time', 'level', 'stir', 'paper', 'wall', 'accent', 'box', 'more'].map((n) => [n, at(n)]));
+  const U = Object.fromEntries(['size', 'scale', 'time', 'level', 'stir', 'sky', 'glow', 'accent', 'other', 'silk', 'dark', 'box', 'more'].map((n) => [n, at(n)]));
 
   const shapes = new Map(); // name → { now, speed, goal, drop }
   let detail = Math.min(devicePixelRatio || 1, 2);
@@ -169,27 +192,29 @@ export function createLiquid(canvas) {
     wake();
   }
 
-  // Where every shape should be. One without a visible element drains into the drop.
+  // Where every shape should be. data-from names the shape it pours out of, and flows back
+  // into when it goes. Others shrink where they are.
   function look() {
     const seen = new Set();
     for (const node of document.querySelectorAll('[data-glass]')) {
       const r = node.getBoundingClientRect();
       const css = getComputedStyle(node);
-      if (!r.width || css.visibility === 'hidden') continue;
+      if (!r.width || css.visibility === 'hidden' || node.classList.contains('leaving')) continue;
       const name = node.dataset.glass;
       seen.add(name);
       const goal = [r.left + r.width / 2, r.top + r.height / 2, r.width / 2, r.height / 2, parseFloat(css.borderTopLeftRadius) || 0];
       let s = shapes.get(name);
-      if (!s) {
-        if (shapes.size >= MAX) continue;
-        const from = shapes.get('drop')?.now ?? [goal[0], goal[1], 0, 0, 0];
-        s = { now: calm ? [...goal] : [from[0], from[1], 0, 0, goal[4]], speed: [0, 0, 0, 0, 0], drop: name === 'drop' };
+      const small = s && s.now[2] < 3;
+      if (!s || (small && node.dataset.from)) {
+        if (!s && shapes.size >= MAX) continue;
+        const from = shapes.get(node.dataset.from ?? 'drop')?.now;
+        const now = !from ? [goal[0], goal[1], 0, 0, goal[4]] : node.dataset.from ? [...from] : [from[0], from[1], 0, 0, goal[4]];
+        s = { now: calm ? [...goal] : now, speed: [0, 0, 0, 0, 0], drop: name === 'drop', wobble: 0, home: node.dataset.from ? [...now] : null };
         shapes.set(name, s);
       }
       s.goal = goal;
     }
-    const home = shapes.get('drop')?.goal;
-    for (const [name, s] of shapes) if (!seen.has(name)) s.goal = [home?.[0] ?? s.now[0], home?.[1] ?? s.now[1], 0, 0, s.now[4]];
+    for (const [name, s] of shapes) if (!seen.has(name)) s.goal = [s.home?.[0] ?? s.now[0], s.home?.[1] ?? s.now[1], 0, 0, s.home?.[4] ?? s.now[4]];
   }
 
   function step(passed) {
@@ -208,6 +233,7 @@ export function createLiquid(canvas) {
         }
       }
     }
+    for (const s of shapes.values()) { s.wobble *= Math.exp(-passed / 0.28); if (s.wobble > 0.1) moving = true; }
     const ease = calm ? 1 : 1 - Math.exp(-passed / 0.08);
     level += (wantLevel - level) * ease;
     stir += (wantStir - stir) * ease;
@@ -223,7 +249,7 @@ export function createLiquid(canvas) {
     for (const s of shapes.values()) {
       const grow = s.drop ? 1 + level * 0.16 : 1;
       box.set([s.now[0], s.now[1], s.now[2] * grow, s.now[3] * grow], i * 4);
-      more.set([s.now[4], s.drop ? 1 : 0, 0, 0], i * 4);
+      more.set([s.now[4], s.drop ? 1 : 0, calm ? 0 : s.wobble, 0], i * 4);
       i++;
     }
     gl.uniform2f(U.size, innerWidth, innerHeight);
@@ -231,9 +257,12 @@ export function createLiquid(canvas) {
     gl.uniform1f(U.time, clock);
     gl.uniform1f(U.level, level);
     gl.uniform1f(U.stir, stir);
-    gl.uniform1f(U.paper, paint[15]);
-    gl.uniform3fv(U.wall, new Float32Array(paint.slice(0, 12)));
-    gl.uniform3fv(U.accent, new Float32Array(paint.slice(12, 15)));
+    gl.uniform3fv(U.sky, new Float32Array(paint.slice(0, 12)));
+    gl.uniform4fv(U.glow, new Float32Array(paint.slice(12, 24)));
+    gl.uniform3fv(U.accent, new Float32Array(paint.slice(24, 27)));
+    gl.uniform1f(U.silk, paint[30]);
+    gl.uniform1f(U.dark, paint[31]);
+    gl.uniform3fv(U.other, new Float32Array(paint.slice(27, 30)));
     gl.uniform4fv(U.box, box);
     gl.uniform4fv(U.more, more);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
@@ -275,10 +304,20 @@ export function createLiquid(canvas) {
     setLevel(v) { wantLevel = Math.min(1, Math.max(0, v)); wake(); },
     setStir(on) { wantStir = on ? 1 : 0; wake(); },
     setCalm(on) { calm = on; wake(); },
-    setTheme(t) { wantPaint = [...t.wall.flatMap(rgb), ...rgb(t.accent), t.light ? 1 : 0]; paint ??= [...wantPaint]; wake(); },
+    setTheme(t) { wantPaint = [...t.sky.flatMap(rgb), ...t.glow.flatMap(([c, a]) => [...rgb(c), a]), ...rgb(t.accent), ...rgb(t.other), Number(Boolean(t.silk)), Number(Boolean(t.dark))]; paint ??= [...wantPaint]; wake(); },
+    // A tap: the glass gives way like jelly.
+    tap(name) {
+      const s = shapes.get(name);
+      if (!s || calm) return;
+      const push = Math.min(s.now[2], s.now[3]) * 5.5;
+      s.speed[2] += push;
+      s.speed[3] -= push;
+      s.wobble = 7;
+      wake();
+    },
     // Puts a shape somewhere at once, from where it then springs to its element.
     put(name, x, y, w, h, speed = [0, 0]) {
-      shapes.set(name, { now: [x, y, w, h, Math.min(w, h)], speed: [speed[0], speed[1], 0, 0, 0], goal: [x, y, w, h, 0], drop: name === 'drop' });
+      shapes.set(name, { now: [x, y, w, h, Math.min(w, h)], speed: [speed[0], speed[1], 0, 0, 0], goal: [x, y, w, h, 0], drop: name === 'drop', wobble: 5, home: null });
       wake();
     },
   };

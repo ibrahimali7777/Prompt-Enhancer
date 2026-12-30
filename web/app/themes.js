@@ -1,9 +1,13 @@
-// deep, main, glow, light: the wallpaper. accent: the drop and the main button.
+// The light themes have the colours of Rally and NextChair. Midnight and Frost are folded
+// silk instead of a sky; for them "sky" is deep, main, glow, light.
+// sky: from the top of the screen to the bottom. glow: three soft lights and how strong
+// they are. accent and other: the two colours of the drop.
 export const THEMES = {
-  lagoon: { name: 'Lagoon', wall: ['#04202f', '#0a5f7a', '#17b3b0', '#b9fff0'], accent: '#35e0cf', on: '#00231f' },
-  dawn: { name: 'Dawn', wall: ['#4a1838', '#c4496a', '#ff9d73', '#fff0c9'], accent: '#ffb27d', on: '#3a1206' },
-  meadow: { name: 'Meadow', wall: ['#07251a', '#18693c', '#6fbf4a', '#efffb8'], accent: '#b4ec5e', on: '#13260a' },
-  dusk: { name: 'Dusk', wall: ['#170f33', '#4d2a78', '#d2567e', '#ffc48a'], accent: '#ff9a86', on: '#33091a' },
-  midnight: { name: 'Midnight', wall: ['#050507', '#15161c', '#33353f', '#ff9f0a'], accent: '#ff9f0a', on: '#261500' },
-  frost: { name: 'Frost', wall: ['#9fc4d8', '#cfe3ec', '#f3f8fa', '#ffffff'], accent: '#0b7fab', on: '#ffffff', light: true },
+  light: { name: 'NextChair', sky: ['#86a8ba', '#a9c2cf', '#d3dfe5', '#f5f6f7'], glow: [['#5d7fe6', 0.3], ['#ffffff', 0.75], ['#8fb0ff', 0.25]], accent: '#2f62d8', other: '#7ea2ff', text: '#0e1218', soft: '#4a5a66' },
+  pearl: { name: 'Pearl', sky: ['#eef1f8', '#eaeef8', '#e5eaf8', '#dfe6f7'], glow: [['#ff5c6e', 0.38], ['#468cff', 0.4], ['#a078ff', 0.3]], accent: '#ff5f57', other: '#4a86ff', text: '#0c1020', soft: '#51556a' },
+  frost: { name: 'Frost', silk: true, sky: ['#9fc4d8', '#cfe3ec', '#f3f8fa', '#ffffff'], glow: [['#ffffff', 0], ['#ffffff', 0], ['#ffffff', 0]], accent: '#0b7fab', other: '#59c4ea', text: '#0c2733', soft: '#3c5663' },
+  midnight: { name: 'Midnight', silk: true, dark: true, sky: ['#050507', '#15161c', '#33353f', '#ff9f0a'], glow: [['#000000', 0], ['#000000', 0], ['#000000', 0]], accent: '#ff9f0a', other: '#ffd27a', text: '#ffffff', soft: '#c4c5cc' },
+  sakura: { name: 'Sakura', sky: ['#fff4f6', '#ffeef2', '#ffe9ee', '#ffe3ea'], glow: [['#ff78a0', 0.4], ['#ffbe96', 0.42], ['#c896ff', 0.28]], accent: '#e0306a', other: '#ff9a86', text: '#0c1020', soft: '#5e4f5c' },
+  snow: { name: 'Snow', sky: ['#ffffff', '#fdfdfe', '#fafbfc', '#f6f7fa'], glow: [['#ff788c', 0.14], ['#5a96ff', 0.16], ['#aa8cff', 0.1]], accent: '#0a66e0', other: '#6aa9ff', text: '#0c1020', soft: '#565a68' },
+  grey: { name: 'Grey', sky: ['#b9bcc2', '#ccced3', '#e1e2e5', '#f6f6f7'], glow: [['#9aa0aa', 0.25], ['#ffffff', 0.7], ['#d5d7dc', 0.4]], accent: '#23262d', other: '#8a8f9a', text: '#121316', soft: '#565962' },
 };

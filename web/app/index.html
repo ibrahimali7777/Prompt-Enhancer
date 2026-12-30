@@ -6,7 +6,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-visual">
 <title>Dewdrop</title>
 <meta name="description" content="Say it roughly. Dewdrop writes the clear prompt.">
-<meta name="theme-color" content="#04202f">
+<meta name="theme-color" content="#86a8ba">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -23,13 +23,13 @@
   <symbol id="i-go" viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></symbol>
   <symbol id="i-open" viewBox="0 0 24 24"><path d="M7 17 17 7M9 7h8v8"/></symbol>
   <symbol id="i-back" viewBox="0 0 24 24"><path d="M9 7 5 11l4 4M5 11h9a5 5 0 0 1 0 10h-2"/></symbol>
-  <symbol id="i-style" viewBox="0 0 24 24"><path d="M4 8h9M17 8h3M4 16h3M11 16h9"/><circle cx="15" cy="8" r="2"/><circle cx="9" cy="16" r="2"/></symbol>
-  <symbol id="i-recent" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></symbol>
+  <symbol id="i-style" viewBox="0 0 24 24"><g class="row-a"><path d="M4 8h9M17 8h3"/><circle cx="15" cy="8" r="2"/></g><g class="row-b"><path d="M4 16h3M11 16h9"/><circle cx="9" cy="16" r="2"/></g></symbol>
+  <symbol id="i-recent" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path class="hands" d="M12 7.5V12l3 2"/></symbol>
   <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8.5" y="8.5" width="11" height="11" rx="3"/><path d="M15.5 5.6A2.5 2.5 0 0 0 13.2 4.5H7A2.5 2.5 0 0 0 4.5 7v6.2a2.5 2.5 0 0 0 1.1 2.3"/></symbol>
   <symbol id="i-share" viewBox="0 0 24 24"><path d="M12 15V4M8 7.5 12 3.5l4 4M7 11H6a1.5 1.5 0 0 0-1.5 1.5v6A1.5 1.5 0 0 0 6 20h12a1.5 1.5 0 0 0 1.5-1.5v-6A1.5 1.5 0 0 0 18 11h-1"/></symbol>
   <symbol id="i-new" viewBox="0 0 24 24"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></symbol>
   <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 3.5v2.3M12 18.2v2.3M3.5 12h2.3M18.2 12h2.3M6 6l1.6 1.6M16.4 16.4 18 18M18 6l-1.6 1.6M7.6 16.4 6 18"/></symbol>
-  <symbol id="i-check" viewBox="0 0 24 24"><path d="m5.5 12.5 4.2 4.2 8.8-9.4"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path class="draw" pathLength="1" d="m5.5 12.5 4.2 4.2 8.8-9.4"/></symbol>
 </svg>
 <canvas id="liquid" aria-hidden="true"></canvas>
 
@@ -50,7 +50,7 @@
       <p class="demo"><span id="demo">“hey so i need like a gym plan 3 days but no machines ok”</span></p>
     </section>
     <section id="step-2" class="step" hidden>
-      <h1>Pick your water.</h1>
+      <h1>Pick your look.</h1>
       <div class="themes"></div>
     </section>
     <section id="step-3" class="step" hidden>
@@ -60,7 +60,7 @@
       <form class="key-form"><input class="key" type="password" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="Paste the key here" aria-label="Gemini key"></form>
       <p class="fine">On the free plan, Google may use what you send to improve its products.</p>
     </section>
-    <button id="next" class="wide" data-glass="next">Start</button>
+    <button id="next" class="wide">Start</button>
     <button id="later" class="quiet" hidden>Look around first</button>
   </main>
 
@@ -71,7 +71,7 @@
         <h1>Say it roughly.</h1>
         <ul id="starts"></ul>
       </div>
-      <article id="card" data-glass="card" hidden>
+      <article id="card" data-glass="card" data-from="drop" hidden>
         <p id="heard"></p>
         <div id="prompt" contenteditable="plaintext-only" role="textbox" aria-multiline="true" aria-label="Your prompt" spellcheck="false"></div>
       </article>
