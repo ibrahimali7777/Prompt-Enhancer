@@ -8,7 +8,7 @@ choose, asks "Is this okay?", and sends it only when you say yes.
 | **Windows** | Inside a copy of the Dynamic Island. Say "Hey Dewdrop", or press **Alt+Shift+Space** | `windows/` |
 | **Android** | An APK. Also in the menu when you select text in any app | `android/`, showing `web/app/` |
 | **iPhone** | A web app: Safari, Share, **Add to Home Screen** | `web/app/` |
-| **Website** | One page with all three | `web/` |
+| **Website** | [rslimited.me/dewdrop](https://rslimited.me/dewdrop/) | `web/` |
 
 [PLAN.md](PLAN.md) has the name, look, themes and movement.
 
@@ -30,23 +30,12 @@ Code is installed.
 GitHub builds both on every change: **Actions**, the newest **Windows** or **Android** run,
 then **Artifacts**.
 
-## Put the website online
+## The website
 
-1. **Settings**, **Pages**, **Source**: choose **GitHub Actions**.
-2. **Actions**, **Website**, **Run workflow**.
-
-### Before you share the APK
-
-Android only updates an app that has the same signing key. Make one once, keep the file and
-password safe, and never put them in this repository:
-
-```bash
-keytool -genkeypair -keystore dewdrop.keystore -alias dewdrop -keyalg RSA -keysize 4096 -validity 10000 -dname CN=Dewdrop
-```
-
-Then, in **Settings**, **Secrets and variables**, **Actions**, add `ANDROID_KEY` (the file as
-base64) and `ANDROID_KEY_PASSWORD`. Without them each build has a new key, and people would
-have to remove the old app first.
+It is live at [rslimited.me/dewdrop](https://rslimited.me/dewdrop/), from the `rslimited`
+repository. Its workflow **Build Dewdrop** takes the website, the phone app and the Windows
+installer from here, and builds the APK with the signing key kept there, so installed apps
+can be updated.
 
 ## Tests
 

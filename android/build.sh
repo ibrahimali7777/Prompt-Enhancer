@@ -1,6 +1,6 @@
 #!/bin/sh
 # Builds dist/Dewdrop.apk with only Google's own tools: no Gradle and no libraries.
-# Needs ANDROID_HOME and Java 17. To sign with your own key, set KEY_FILE and KEY_PASSWORD;
+# Needs ANDROID_HOME and Java 17. To sign with your own key, set KEY_FILE, KEY_PASSWORD and KEY_ALIAS;
 # without them a new test key is made. TEST=1 builds dist/Dewdrop-test.apk for test.mjs.
 set -eu
 out=../dist/Dewdrop${TEST:+-test}.apk
@@ -27,6 +27,6 @@ if [ -z "${KEY_FILE:-}" ]; then
   keytool -genkeypair -keystore $KEY_FILE -storepass $KEY_PASSWORD -alias dewdrop -keyalg RSA -keysize 2048 -validity 30 -dname CN=Dewdrop-Test >/dev/null 2>&1
 fi
 export KEY_PASSWORD
-"$tools/apksigner" sign --ks "$KEY_FILE" --ks-pass env:KEY_PASSWORD --out $out build/aligned.apk
+"$tools/apksigner" sign --ks "$KEY_FILE" ${KEY_ALIAS:+--ks-key-alias "$KEY_ALIAS"} --ks-pass env:KEY_PASSWORD --out $out build/aligned.apk
 "$tools/apksigner" verify --verbose $out | head -4
 ls -l $out
