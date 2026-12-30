@@ -57,6 +57,7 @@ impl Dewdrop {
         std::thread::spawn(move || {
             let mut session = Session { app: app.clone(), orders, choice, place: None };
             talk(&mut session, typed);
+            *open(&app.state::<Dewdrop>().orders) = None; // ready for the next one, however it ended
         });
     }
 
@@ -184,9 +185,6 @@ impl island_core::World for Session {
     }
 
     fn tell(&mut self, step: Step) {
-        if matches!(step, Step::Sent | Step::Cancelled) || (matches!(step, Step::Problem { .. }) && self.place.is_none()) {
-            *open(&self.app.state::<Dewdrop>().orders) = None; // ready for the next one
-        }
         let _ = self.app.emit("dewdrop", (step,));
     }
 }

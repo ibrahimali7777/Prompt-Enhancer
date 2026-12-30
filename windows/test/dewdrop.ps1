@@ -71,9 +71,13 @@ Add-Type -AssemblyName System.Windows.Forms
 `$b.Add_KeyDown({ if (`$_.KeyCode -eq 'Return') { `$_.SuppressKeyPress = `$true; [IO.File]::AppendAllText('$log', '[' + `$b.Text + ']'); `$b.Text = '' } })
 [Windows.Forms.Application]::Run(`$f)
 "@ | Set-Content $chat
-$form = Start-Process pwsh -PassThru -ArgumentList '-NoProfile', '-File', $chat
-Until { [W]::FindWindow([NullString]::Value, 'Pretend chat') -ne 0 } 20 | Out-Null
-Start-Sleep 2
+function OpenChat {
+  Remove-Item $draft, $log -ErrorAction SilentlyContinue
+  Start-Process pwsh -PassThru -ArgumentList '-NoProfile', '-File', $chat
+  Until { [W]::FindWindow([NullString]::Value, 'Pretend chat') -ne 0 } 20 | Out-Null
+  Start-Sleep 2
+}
+$form = OpenChat
 function Draft { if (Test-Path $draft) { [IO.File]::ReadAllText($draft) } else { '' } }
 function Sent { if (Test-Path $log) { [IO.File]::ReadAllText($log) } else { '' } }
 $mid = [int]([Windows.Forms.Screen]::PrimaryScreen.Bounds.Width / 2)
@@ -125,6 +129,13 @@ Click ($mid + 165) 168
 Start-Sleep 2
 Shot 'dewdrop-4-closed'
 Check 'a closed window gets nothing' ($pasted -and (Sent) -eq '') "sent: $(Sent)"
+
+Start-Sleep 5
+$form = OpenChat
+Wish 'fourth'
+[Windows.Forms.SendKeys]::SendWait('{ENTER}')
+Check 'after a problem it works again' (Until { (Draft) -like 'Better: fourth*' } 12) "draft: $(Draft)"
+Stop-Process -Id $form.Id
 
 Start-Process $exe -ArgumentList '--quit' -Wait
 
