@@ -63,11 +63,17 @@ await wait(4000);
 const selected = await ask(`({ text: document.querySelector('#text').value, replace: DewdropApp.canReplace() })`);
 shot('android-3-selected');
 check('selected text arrives, and can be replaced', selected.text === 'gym-plan-3-days' && selected.replace, JSON.stringify(selected));
-await ask(`document.querySelector('#open-settings').click(); true`);
-await wait(1500);
+await ask(`document.querySelector('#open-settings').click(); window.backs = 0; const real = window.dewdropBack; window.dewdropBack = () => { window.backs++; return real(); }; true`);
+await wait(3000);
+shot('android-4-settings');
 adb('shell', 'input', 'keyevent', 'BACK');
-await wait(1500);
-check('back closes the open page, not the app', await ask(`document.querySelector('#sheet').hidden`) && front() === APP, front());
+let sheet;
+for (let i = 0; i < 10; i++) { // the emulator draws slowly
+  await wait(1000);
+  sheet = await ask(`({ gone: document.querySelector('#sheet').hidden, backs: window.backs, at: document.activeElement.id })`);
+  if (sheet.gone) break;
+}
+check('back closes the open page, not the app', sheet.gone && front() === APP, `${JSON.stringify(sheet)}, in front: ${front()}, keyboard: ${/mInputShown=\w+/.exec(adb('shell', 'dumpsys', 'input_method'))?.[0]}`);
 const crashes = adb('logcat', '-d', '-b', 'crash').trim();
 check('no crash', !crashes.includes(APP), crashes.slice(0, 1500) || 'none');
 process.exit(failed ? 1 : 0);
