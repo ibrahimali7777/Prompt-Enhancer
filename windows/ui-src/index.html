@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'">
+  <title>Dynamic Island</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div id="handle" aria-hidden="true">
+    <svg viewBox="0 0 76 13"><path d="M0-1V0c3.300 0 5 1.600 5 4.700v.7C5 9.800 7.500 12 11.800 12h52.400C68.500 12 71 9.800 71 5.400v-.7C71 1.600 72.700 0 76 0v-1z"/></svg>
+  </div>
+  <main id="island" data-state="idle">
+    <div class="skin" data-for="idle"><canvas class="glass"></canvas></div>
+    <div class="skin" data-for="live"><canvas class="glass"></canvas></div>
+    <div class="skin" data-for="message"><canvas class="glass"></canvas></div>
+    <div class="skin" data-for="open"><canvas class="glass"></canvas></div>
+    <header id="bar">
+      <svg id="check" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="9"/><path d="M6 10.4l2.8 2.8L14 7.6"/></svg>
+      <span id="message" role="status"></span>
+      <svg id="live-ring" class="ring" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="8"/><circle class="progress" cx="10" cy="10" r="8" pathLength="100"/></svg>
+      <span id="live-time"></span>
+    </header>
+
+    <div id="panel" inert>
+      <div id="top">
+        <nav role="tablist" aria-label="Pages">
+          <button role="tab" data-tab="overview" data-also="note timer" aria-label="Home"><span class="app" data-name="Home"><svg class="icon" viewBox="0 0 20 20" aria-hidden="true"><path d="M3.5 9.2 10 3.8l6.5 5.4V16a.8.8 0 0 1-.8.8h-3.5v-4.4H7.800v4.400H4.300a.8.8 0 0 1-.8-.8z"/></svg></span></button>
+          <button role="tab" data-tab="clipboard" aria-label="Clipboard"><span class="app" data-name="Clipboard"><svg class="icon" viewBox="0 0 20 20" aria-hidden="true"><path d="M7.5 4.500h-2A1.2 1.2 0 0 0 4.3 5.700v10a1.2 1.2 0 0 0 1.2 1.200h9a1.2 1.2 0 0 0 1.2-1.200v-10a1.2 1.2 0 0 0-1.2-1.200h-2M7.5 3.200h5v2.800h-5zM7.5 10h5M7.5 13h3"/></svg></span></button>
+          <button role="tab" data-tab="ai" aria-label="Claude Code"><span class="app" data-name="Claude Code"><svg class="icon" viewBox="0 0 20 20" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" stroke="none" d="M4.6 4.4h10.8v3.6h2.4v2.4h-2.4v4.8h-1.2v-2.4h-1.2v2.4h-1.2v-2.4h-3.6v2.4h-1.2v-2.4h-1.2v2.4h-1.2v-4.8h-2.4v-2.4h2.4zM7 6.68h1.2v1.56h-1.2zM11.8 6.68h1.2v1.56h-1.2z"/></svg></span></button>
+          <button role="tab" data-tab="chat" aria-label="Chat"><span class="app" data-name="Chat"><svg class="icon" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3.600c4 0 7 2.5 7 5.900s-3 5.9-7 5.900c-.8 0-1.5-.1-2.2-.3L4.3 16.700l.7-3C3.8 12.6 3 11.1 3 9.500c0-3.4 3-5.9 7-5.900z"/></svg></span></button>
+          <button role="tab" data-tab="folders" aria-label="Folders"><span class="app" data-name="Folders"><svg class="icon" viewBox="0 0 20 20" aria-hidden="true"><path d="M3 6a1.2 1.2 0 0 1 1.2-1.200h3.600l1.7 1.900h6.300A1.2 1.2 0 0 1 17 7.900v6.700a1.2 1.2 0 0 1-1.2 1.200H4.200A1.2 1.2 0 0 1 3 14.600z"/></svg></span></button>
+          <button role="tab" data-tab="settings" aria-label="Settings"><span class="app" data-name="Settings"><svg class="icon" viewBox="0 0 20 20" aria-hidden="true"><path d="M3 6.200h7M14 6.200h3M3 13.800h3M10 13.800h7M12 4.200a2 2 0 1 1 0 4 2 2 0 0 1 0-4zM8 11.800a2 2 0 1 1 0 4 2 2 0 0 1 0-4z"/></svg></span></button>
+        </nav>
+        <span id="battery" hidden></span>
+        <span id="clock"></span>
+      </div>
+
+      <div id="chips" role="tablist" aria-label="Home pages">
+        <button role="tab" data-tab="overview">Overview</button>
+        <button role="tab" data-tab="note">Note</button>
+        <button role="tab" data-tab="timer">Timer</button>
+      </div>
+
+      <section id="overview">
+        <div class="card" id="focus">
+          <span class="label">Focus timer</span>
+          <output id="focus-time"></output>
+          <button id="focus-go"></button>
+        </div>
+        <button id="to-folders" aria-label="Open folders"><span class="folder"><i></i></span></button>
+        <div class="card" id="recent">
+          <span class="label">Last copied</span>
+          <ul id="recent-list"></ul>
+          <p id="recent-empty">Copy some text and it will appear here.</p>
+          <div id="media" role="group" aria-label="Music and video"><button data-media="previous" aria-label="Previous" title="Previous"><svg class="icon" viewBox="0 0 20 20" aria-hidden="true"><path d="M15 5v10l-7-5zM5.5 5v10"/></svg></button><button data-media="play" aria-label="Play or pause" title="Play or pause"><svg class="icon" viewBox="0 0 20 20" aria-hidden="true"><path d="M4.5 5v10l7-5zM13.5 5v10M16.5 5v10"/></svg></button><button data-media="next" aria-label="Next" title="Next"><svg class="icon" viewBox="0 0 20 20" aria-hidden="true"><path d="M5 5v10l7-5zM14.5 5v10"/></svg></button><button data-media="quieter" aria-label="Quieter" title="Quieter"><svg class="icon" viewBox="0 0 20 20" aria-hidden="true"><path d="M4 8v4h2.500l3.5 3V5L6.5 8zM13 10h4"/></svg></button><button data-media="louder" aria-label="Louder" title="Louder"><svg class="icon" viewBox="0 0 20 20" aria-hidden="true"><path d="M4 8v4h2.500l3.5 3V5L6.5 8zM13 10h4M15 8v4"/></svg></button></div>
+        </div>
+      </section>
+
+      <section id="clipboard" hidden>
+        <div class="row">
+          <input id="search" type="search" placeholder="Search" aria-label="Search copied text" autocomplete="off" spellcheck="false">
+          <button id="clear">Clear unpinned</button>
+        </div>
+        <ul id="list"></ul>
+        <p id="empty" hidden></p>
+      </section>
+
+      <section id="ai" hidden>
+        <div class="card" id="limits">
+          <div class="head" id="ai-tools"></div>
+          <div id="stage">
+            <div id="ai-hours" role="img"></div>
+            <span id="ai-now"></span>
+            <span class="figure" aria-hidden="true"></span>
+            <span id="terminal" aria-hidden="true">&gt;<i></i></span>
+          </div>
+          <div id="ai-limits"></div>
+          <button id="check-limits">Check my limits</button>
+        </div>
+        <div class="card" id="sessions">
+          <div class="head"><b>Sessions</b><span class="label" id="ai-count"></span></div>
+          <ul id="ai-sessions"></ul>
+          <p id="ai-empty" hidden></p>
+        </div>
+      </section>
+
+      <section id="chat" hidden>
+        <div id="chat-log" role="log" aria-live="polite"></div>
+        <div id="chat-start">
+          <span class="figure hello" aria-hidden="true"></span>
+          <b>Ask Claude</b>
+          <p id="chat-info"></p>
+          <div id="chat-ideas">
+            <button data-ask="Explain this in simple words.">Explain what I copied</button>
+            <button data-ask="Fix the spelling and grammar. Reply with only the corrected text.">Fix its grammar</button>
+            <button data-ask="Summarize this in a few short lines.">Summarize it</button>
+          </div>
+          <button id="open-claude" hidden>Open claude.ai</button>
+        </div>
+        <form id="chat-form">
+          <button type="button" id="chat-new" class="round" aria-label="New chat" title="New chat" hidden><svg class="icon" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4.500v11M4.5 10h11"/></svg></button>
+          <input id="chat-text" type="text" placeholder="Ask anything" aria-label="Ask Claude" autocomplete="off" maxlength="8000">
+          <button id="chat-send" class="round" aria-label="Send" title="Send"><svg class="icon" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 15.500v-11M5.2 9.2 10 4.500l4.8 4.7"/></svg></button>
+        </form>
+      </section>
+
+      <section id="folders" hidden>
+        <div class="row">
+          <input id="folder-search" type="search" placeholder="Search" aria-label="Search folders" autocomplete="off" spellcheck="false">
+          <button id="add-folder">Add folder</button>
+        </div>
+        <ul id="folder-list"></ul>
+        <p id="folder-empty" hidden></p>
+      </section>
+
+      <section id="note" hidden>
+        <textarea id="note-text" placeholder="Write a quick note. It saves by itself." aria-label="Quick note"></textarea>
+      </section>
+
+      <section id="timer" hidden>
+        <output id="timer-time"></output>
+        <span class="track" id="timer-bar" aria-hidden="true"><i></i></span>
+        <div id="presets">
+          <button data-minutes="5">5 min</button>
+          <button data-minutes="15">15 min</button>
+          <button data-minutes="25" class="chosen">25 min</button>
+          <button data-minutes="50">50 min</button>
+        </div>
+        <div class="actions">
+          <button id="timer-reset">Reset</button>
+          <button id="timer-go"></button>
+        </div>
+      </section>
+
+      <section id="settings" hidden>
+        <div class="setting">My PC is
+          <span id="power" role="group" aria-label="My PC is">
+            <button data-power="low" title="A simple black look, for the least work">Low-end</button>
+            <button data-power="high" title="Glass and full animations">High-end</button>
+          </span>
+        </div>
+        <div class="setting">Animation speed
+          <span id="pace" role="group" aria-label="Animation speed">
+            <button data-pace="slow">Slow</button>
+            <button data-pace="normal">Normal</button>
+            <button data-pace="fast">Fast</button>
+            <button data-pace="off">Off</button>
+          </span>
+        </div>
+        <label class="setting">Keep windows below the island<input type="checkbox" role="switch" id="keep-clear"></label>
+        <label class="setting">Move windows aside when it opens<input type="checkbox" role="switch" id="move-aside"></label>
+        <label class="setting" id="auto-hide-row">Hide at the top until I point there<input type="checkbox" role="switch" id="auto-hide"></label>
+        <label class="setting">Save what I copy<input type="checkbox" role="switch" id="recording"></label>
+        <label class="setting" id="startup-row">Start with Windows<input type="checkbox" role="switch" id="startup"></label>
+        <div class="row">
+          <button id="centre">Move to centre</button>
+          <button id="close" title="Keeps working in the background. Quit from its icon near the clock.">Close, keep running</button>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <div id="bubble" aria-hidden="true">
+    <svg class="ring" viewBox="0 0 20 20"><circle cx="10" cy="10" r="8"/><circle class="progress" cx="10" cy="10" r="8" pathLength="100"/></svg>
+  </div>
+  <script src="glass.js"></script>
+  <script src="renderer.js"></script>
+</body>
+</html>

@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; manifest-src 'self'; worker-src 'self'; connect-src 'self' https://generativelanguage.googleapis.com; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-visual">
+<title>Dewdrop</title>
+<meta name="description" content="Say it roughly. Dewdrop writes the clear prompt.">
+<meta name="theme-color" content="#04202f">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Dewdrop">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/192.png">
+<link rel="apple-touch-icon" href="icons/180.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<svg width="0" height="0" aria-hidden="true">
+  <symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11.5" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"/></symbol>
+  <symbol id="i-stop" viewBox="0 0 24 24"><rect x="7.5" y="7.5" width="9" height="9" rx="2.5" class="full"/></symbol>
+  <symbol id="i-go" viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></symbol>
+  <symbol id="i-open" viewBox="0 0 24 24"><path d="M7 17 17 7M9 7h8v8"/></symbol>
+  <symbol id="i-back" viewBox="0 0 24 24"><path d="M9 7 5 11l4 4M5 11h9a5 5 0 0 1 0 10h-2"/></symbol>
+  <symbol id="i-style" viewBox="0 0 24 24"><path d="M4 8h9M17 8h3M4 16h3M11 16h9"/><circle cx="15" cy="8" r="2"/><circle cx="9" cy="16" r="2"/></symbol>
+  <symbol id="i-recent" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8.5" y="8.5" width="11" height="11" rx="3"/><path d="M15.5 5.6A2.5 2.5 0 0 0 13.2 4.5H7A2.5 2.5 0 0 0 4.5 7v6.2a2.5 2.5 0 0 0 1.1 2.3"/></symbol>
+  <symbol id="i-share" viewBox="0 0 24 24"><path d="M12 15V4M8 7.5 12 3.5l4 4M7 11H6a1.5 1.5 0 0 0-1.5 1.5v6A1.5 1.5 0 0 0 6 20h12a1.5 1.5 0 0 0 1.5-1.5v-6A1.5 1.5 0 0 0 18 11h-1"/></symbol>
+  <symbol id="i-new" viewBox="0 0 24 24"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></symbol>
+  <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 3.5v2.3M12 18.2v2.3M3.5 12h2.3M18.2 12h2.3M6 6l1.6 1.6M16.4 16.4 18 18M18 6l-1.6 1.6M7.6 16.4 6 18"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="m5.5 12.5 4.2 4.2 8.8-9.4"/></symbol>
+</svg>
+<canvas id="liquid" aria-hidden="true"></canvas>
+
+<div id="app" data-state="idle">
+  <header>
+    <div id="island" data-glass="island" role="status" aria-live="polite">
+      <span class="waves" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+      <span id="say">Dewdrop</span>
+    </div>
+    <button id="open-settings" class="round small" data-glass="gear" aria-label="Settings"><svg><use href="#i-gear"/></svg></button>
+  </header>
+
+  <!-- First start -->
+  <main id="welcome" hidden>
+    <div class="stage"><div id="first-drop" data-glass="drop"></div></div>
+    <section id="step-1" class="step">
+      <h1>Say it roughly.</h1>
+      <p class="demo"><span id="demo">“hey so i need like a gym plan 3 days but no machines ok”</span></p>
+    </section>
+    <section id="step-2" class="step" hidden>
+      <h1>Pick your water.</h1>
+      <div class="themes"></div>
+    </section>
+    <section id="step-3" class="step" hidden>
+      <h1>Connect Gemini.</h1>
+      <p>Dewdrop writes with Google’s Gemini, on your own free key. The key stays on this phone.</p>
+      <a class="line" href="https://aistudio.google.com/apikey" target="_blank" rel="noopener"><span>Get a free key</span><svg><use href="#i-open"/></svg></a>
+      <form class="key-form"><input class="key" type="password" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="Paste the key here" aria-label="Gemini key"></form>
+      <p class="fine">On the free plan, Google may use what you send to improve its products.</p>
+    </section>
+    <button id="next" class="wide" data-glass="next">Start</button>
+    <button id="later" class="quiet" hidden>Look around first</button>
+  </main>
+
+  <!-- Daily use -->
+  <main id="home" hidden>
+    <section id="middle">
+      <div id="hello">
+        <h1>Say it roughly.</h1>
+        <ul id="starts"></ul>
+      </div>
+      <article id="card" data-glass="card" hidden>
+        <p id="heard"></p>
+        <div id="prompt" contenteditable="plaintext-only" role="textbox" aria-multiline="true" aria-label="Your prompt" spellcheck="false"></div>
+      </article>
+    </section>
+    <form id="tray" data-glass="tray">
+      <div class="field"><textarea id="text" rows="1" placeholder="Or type it" aria-label="What you want" enterkeyhint="go"></textarea>
+        <button type="button" id="mic" aria-label="Say what to change"><svg><use href="#i-mic"/></svg></button></div>
+      <div id="targets" role="radiogroup" aria-label="Which AI"></div>
+    </form>
+    <nav>
+      <button id="left"><span class="round" data-glass="left"><svg><use href="#i-style"/></svg></span><b>Style</b></button>
+      <button id="drop"><span class="big" data-glass="drop"><svg><use href="#i-mic"/></svg></span><b>Speak</b></button>
+      <button id="right"><span class="round" data-glass="right"><svg><use href="#i-recent"/></svg></span><b>Recent</b></button>
+    </nav>
+  </main>
+
+  <!-- Settings, styles and recent prompts share one sheet -->
+  <div id="veil" hidden></div>
+  <section id="sheet" data-glass="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-title" hidden>
+    <div class="sheet-head"><h2 id="sheet-title"></h2><button id="close" class="round small plain-round" aria-label="Close"><svg><use href="#i-new"/></svg></button></div>
+    <div id="sheet-body">
+      <div data-page="settings">
+        <h3>Theme</h3>
+        <div class="themes"></div>
+        <h3>Gemini key</h3>
+        <form class="key-form"><input class="key" type="password" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="Paste the key here" aria-label="Gemini key"><button class="pill">Save</button></form>
+        <p class="fine" id="key-state"></p>
+        <a class="line" href="https://aistudio.google.com/apikey" target="_blank" rel="noopener"><span>Get a free key</span><svg><use href="#i-open"/></svg></a>
+        <label class="line"><span>Less movement</span><input id="calm" type="checkbox" role="switch"></label>
+        <p class="fine" id="install" hidden></p>
+      </div>
+      <div data-page="style" hidden><div id="styles" role="radiogroup" aria-label="Style"></div></div>
+      <div data-page="recent" hidden><ul id="recent"></ul><button id="clear" class="quiet">Clear all</button></div>
+    </div>
+  </section>
+</div>
+<script type="module" src="app.js"></script>
+</body>
+</html>

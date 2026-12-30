@@ -1,0 +1,6 @@
+{
+  "identifier": "island",
+  "description": "The page may only listen for events. Everything else goes through the app's own commands.",
+  "windows": ["island"],
+  "permissions": ["core:event:allow-listen"]
+}

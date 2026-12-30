@@ -1,0 +1,55 @@
+// Gives the shared page the same `island` functions that Electron's preload.js does.
+(() => {
+  const call = (name, args) => window.__TAURI_INTERNALS__.invoke(name, args);
+  const on = (event) => (fn) => {
+    const handler = window.__TAURI_INTERNALS__.transformCallback(({ payload }) => fn(...(payload ?? [])));
+    call('plugin:event|listen', { event, target: { kind: 'Any' }, handler });
+  };
+  window.island = Object.freeze({
+    state: () => call('state'),
+    search: (query) => call('search', { query }),
+    copy: (id) => call('copy', { id }),
+    pin: (id) => call('pin', { id }),
+    remove: (id) => call('remove', { id }),
+    clear: () => call('clear'),
+    pause: (on) => call('pause', { on }),
+    setKeepClear: (on) => call('set_keep_clear', { on }),
+    setMoveAside: (on) => call('set_move_aside', { on }),
+    usage: () => call('usage'),
+    media: (name) => call('media', { name }),
+    setPace: (value) => call('set_pace', { value }),
+    setPower: (value) => call('set_power', { value }),
+    setAutoHide: (on) => call('set_auto_hide', { on }),
+    setStartup: (on) => call('set_startup', { on }),
+    hide: () => call('set_hidden', { on: true }),
+    show: () => call('set_hidden', { on: false }),
+    glass: () => call('glass'),
+    rest: () => call('rest'),
+    chatReady: () => call('chat_ready'),
+    ask: (text, copied, fresh) => call('ask', { text, copied, fresh }),
+    stopChat: () => call('stop_chat'),
+    checkLimits: () => call('check_limits'),
+    copyText: (text) => call('copy_text', { text }),
+    openClaude: () => call('open_claude'),
+    panelOpen: (open) => call('panel_open', { open }),
+    centre: () => call('centre'),
+    folders: () => call('folders'),
+    addFolder: () => call('add_folder'),
+    openFolder: (index) => call('open_folder', { index }),
+    removeFolder: (index) => call('remove_folder', { index }),
+    saveNote: (text) => call('save_note', { text }),
+    setInteractive: (on) => call('set_interactive', { on }),
+    focus: () => call('focus'),
+    blur: () => call('blur'),
+    dragStart: (x) => call('drag_start', { x }),
+    dragMove: () => call('drag_move'),
+    dragEnd: () => call('drag_end'),
+    onCopied: on('copied'),
+    onToggle: on('toggle'),
+    onCursor: on('cursor'),
+    onCovered: on('covered'),
+    onClosed: on('closed'),
+    onDesktop: on('desktop'),
+    onChat: on('chat'),
+  });
+})();

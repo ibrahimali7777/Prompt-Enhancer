@@ -1,0 +1,10 @@
+node_modules/
+target/
+dist/
+shots/
+windows/ui/
+windows/gen/
+android/build/
+android/app/build/
+android/.gradle/
+*.keystore
