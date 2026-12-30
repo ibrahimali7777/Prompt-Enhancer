@@ -43,6 +43,7 @@ function setTheme(name) {
   document.querySelector('meta[name=theme-color]').content = t.sky[0];
   for (const b of document.querySelectorAll('.theme')) b.setAttribute('aria-checked', b.dataset.theme === name);
   liquid?.setTheme(t);
+  native?.dark?.(Boolean(t.dark)); // the phone's clock and buttons
 }
 
 function setCalm(on) {
@@ -221,6 +222,7 @@ function stopAll() { job++; recording?.cancel(); recording = null; hear(0); back
 function discard() { job++; pour('', ''); $('text').value = ''; fitText(); show('idle'); }
 
 async function copy(text) {
+  if (native?.copy) { native.copy(text); return true; }
   try { await navigator.clipboard.writeText(text); return true; } catch { return false; }
 }
 
@@ -230,6 +232,7 @@ function send(spoken) {
   if (editable) { native.replace(prompt); return; }
   const go = handOver(target, prompt);
   copy(prompt).then((copied) => say(go.filled ? 'Opening' : copied ? 'Copied. Paste it there' : 'Copy it first', 3200));
+  if (native?.open) { native.open(go.url); return; }
   if (spoken) { location.href = go.url; return; } // browsers only open new tabs after a tap
   const link = Object.assign(document.createElement('a'), { href: go.url, target: '_blank', rel: 'noopener' });
   link.click();

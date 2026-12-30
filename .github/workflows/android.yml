@@ -1,0 +1,66 @@
+name: Android
+on:
+  push:
+    paths: ['android/**', 'web/app/**', '.github/workflows/android.yml']
+  workflow_call:
+    secrets:
+      ANDROID_KEY: { required: false }
+      ANDROID_KEY_PASSWORD: { required: false }
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    env:
+      VERSION_CODE: ${{ github.run_number }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the app, and a second one for the test
+        env:
+          ANDROID_KEY: ${{ secrets.ANDROID_KEY }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          (unset KEY_PASSWORD; TEST=1 android/build.sh)
+          if [ -n "$ANDROID_KEY" ]; then
+            echo "$ANDROID_KEY" | base64 -d > "$RUNNER_TEMP/app.keystore"
+            export KEY_FILE="$RUNNER_TEMP/app.keystore"
+          else
+            echo "::warning::No own key, so this APK cannot update one that is already installed."
+          fi
+          android/build.sh
+      - uses: actions/upload-artifact@v4
+        with: { name: android, path: dist/Dewdrop.apk }
+      - uses: actions/upload-artifact@v4
+        with: { name: android-test, path: dist/Dewdrop-test.apk }
+  app:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          npm install --global playwright@1.63.0
+          playwright install --with-deps chromium
+          NODE_PATH=$(npm root -g) node --test web/test/rules.test.mjs web/test/app.test.mjs
+  phone:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: android-test, path: got }
+      - name: Start a phone
+        run: |
+          sudo chmod 666 /dev/kvm
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
+          image='system-images;android-35;google_apis;x86_64'
+          yes | sdkmanager --install emulator "$image" > /dev/null
+          echo no | avdmanager create avd -n phone -k "$image" -d pixel_7
+          nohup emulator -avd phone -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 3072 > emulator.log 2>&1 &
+          timeout 300 adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done'
+          sleep 15
+      - run: node android/test.mjs got/Dewdrop-test.apk shots
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with: { name: shots-android, path: shots }
