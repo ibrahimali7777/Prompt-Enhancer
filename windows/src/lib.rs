@@ -1,10 +1,14 @@
-//! Clipboard history: the same rules as `basic/src/history.js`, with no Windows code.
+//! Everything that needs no Windows code. This file: the clipboard history.
 
 mod chat;
+mod enhance;
+mod talk;
 mod usage;
 
 use serde::Serialize;
 pub use chat::{Chat, Reply};
+pub use enhance::{belongs_to, claude_prompt, explain, gemini_request, key_of, one_line, page_of, understand, understand_text, wav, Action, Answer, Ears, Input, Wish, MODELS, RULES};
+pub use talk::{talk, Heard, Order, Step, World};
 pub use usage::{Limit, Tool, Usage};
 
 pub const MAX_ITEMS: usize = 100; // unpinned items kept

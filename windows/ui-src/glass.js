@@ -2,7 +2,6 @@
 // glass would show it: hardly blurred, not too bright, and bent at the edge.
 // It is drawn once, not on every frame, and in short turns, so nothing has to wait for it.
 const Glass = (() => {
-  const CORNER = 2.38; // the same corner as superellipse(1.25) in style.css
   const CALM = 40; // this many page pixels from the edge nothing bends any more
   const VIVID = 1.18; // colours look a little stronger through it
   const BRIGHTEST = 134; // white text is easy to read on anything darker than this
@@ -73,7 +72,8 @@ const Glass = (() => {
   // Draws a piece of glass of this size (in page pixels), hanging from the top centre.
   // How it bends and catches light follows the glass shader of BubuOS (MIT licence):
   // https://github.com/Hellomyfriend19/BubuOS, see THIRD-PARTY.md.
-  async function draw(canvas, behind, width, height, radius, top) {
+  // `corner` is 2 for a circle and 4 for Apple's squircle, the same as in style.css.
+  async function draw(canvas, behind, width, height, radius, corner, top) {
     const { w: sw, h: sh, pixels, scale } = behind;
     const w = Math.round(width * scale);
     const h = Math.round(height * scale);
@@ -120,9 +120,9 @@ const Glass = (() => {
       let nx = 0;
       let ny = 0;
       if (qx > 0 && qy > 0) {
-        depth = radius - (qx ** CORNER + qy ** CORNER) ** (1 / CORNER);
-        nx = qx ** (CORNER - 1);
-        ny = qy ** (CORNER - 1);
+        depth = radius - (qx ** corner + qy ** corner) ** (1 / corner);
+        nx = qx ** (corner - 1);
+        ny = qy ** (corner - 1);
         const length = Math.hypot(nx, ny);
         nx /= length;
         ny /= length;
@@ -184,7 +184,7 @@ const Glass = (() => {
 
         // The line along the edge is thinner than a pixel, so each pixel there is the
         // mix of nine spots. Otherwise the round corners would show small steps.
-        const deep = qx > 0 && qy > 0 ? radius - (qx ** CORNER + qy ** CORNER) ** (1 / CORNER) : radius - Math.max(qx, qy);
+        const deep = qx > 0 && qy > 0 ? radius - (qx ** corner + qy ** corner) ** (1 / corner) : radius - Math.max(qx, qy);
         if (deep < -2) continue; // outside the shape
         const n = deep < 4 ? 3 : 1;
         let glass = 0;

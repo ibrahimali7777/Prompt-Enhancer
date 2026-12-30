@@ -30,6 +30,7 @@ use windows::Win32::UI::WindowsAndMessaging::*;
 pub enum Event {
     Clipboard,
     Hotkey,
+    Voice,
     Layout,
     Fullscreen(bool),
     ShellRestarted,
@@ -61,6 +62,7 @@ unsafe extern "system" fn on_message(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM,
     }
     let event = match msg {
         WM_CLIPBOARDUPDATE => Some(Event::Clipboard),
+        WM_HOTKEY if w.0 == 2 => Some(Event::Voice),
         WM_HOTKEY => Some(Event::Hotkey),
         WM_DISPLAYCHANGE | WM_DPICHANGED => Some(Event::Layout),
         STRIP_MESSAGE if w.0 as u32 == ABN_POSCHANGED => Some(Event::Layout),
@@ -82,11 +84,11 @@ fn off_the_taskbar(style: u32) -> u32 {
 }
 
 fn show_message() -> u32 {
-    unsafe { RegisterWindowMessageW(w!("DynamicIslandRustShow")) }
+    unsafe { RegisterWindowMessageW(w!("DewdropIslandShow")) }
 }
 
 fn quit_message() -> u32 {
-    unsafe { RegisterWindowMessageW(w!("DynamicIslandRustQuit")) }
+    unsafe { RegisterWindowMessageW(w!("DewdropIslandQuit")) }
 }
 
 /// Presses the keyboard's media keys, which every music and video app understands.
@@ -124,7 +126,7 @@ pub fn give_memory_back(own_processes: &[u32]) {
 /// with `--quit` ends that copy instead, for installers and scripts.
 pub fn first_copy() -> bool {
     let open = || unsafe {
-        let mutex = CreateMutexW(None, false, w!("DynamicIslandRustRunning"));
+        let mutex = CreateMutexW(None, false, w!("DewdropIslandRunning"));
         (GetLastError() == ERROR_ALREADY_EXISTS, mutex)
     };
     let ask = |message| {
@@ -165,6 +167,9 @@ pub fn watch(hwnd: HWND, events: Sender<Event>) -> Result<()> {
         AddClipboardFormatListener(hwnd)?;
         if RegisterHotKey(Some(hwnd), 1, MOD_CONTROL | MOD_SHIFT | MOD_NOREPEAT, VK_SPACE.0.into()).is_err() {
             eprintln!("Ctrl+Shift+Space is already used by another app.");
+        }
+        if RegisterHotKey(Some(hwnd), 2, MOD_ALT | MOD_SHIFT | MOD_NOREPEAT, VK_SPACE.0.into()).is_err() {
+            eprintln!("Alt+Shift+Space is already used by another app.");
         }
     }
     Ok(())
@@ -357,7 +362,7 @@ pub fn set_foreground(hwnd: HWND) {
 }
 
 /// Other apps' ordinary windows that are not minimized.
-fn ordinary_windows() -> Vec<(HWND, RECT)> {
+pub fn ordinary_windows() -> Vec<(HWND, RECT)> {
     let mut found = vec![];
     unsafe {
         let mut next = GetTopWindow(None);
@@ -611,7 +616,7 @@ fn picture(area: RECT, desktop_only: bool) -> Option<Vec<u8>> {
 // ---------- Starting with Windows ----------
 
 const RUN: PCWSTR = w!("Software\\Microsoft\\Windows\\CurrentVersion\\Run");
-const RUN_NAME: PCWSTR = w!("Dynamic Island Rust");
+const RUN_NAME: PCWSTR = w!("Dewdrop Island");
 
 pub fn starts_with_windows() -> bool {
     unsafe { RegGetValueW(HKEY_CURRENT_USER, RUN, RUN_NAME, RRF_RT_REG_SZ, None, None, None) }.is_ok()
@@ -631,7 +636,12 @@ pub fn start_with_windows(on: bool) {
 
 /// Opens Claude's website in the normal browser.
 pub fn open_claude() {
-    unsafe { ShellExecuteW(None, w!("open"), w!("https://claude.ai/"), None, None, SW_SHOWNORMAL) };
+    open_page("https://claude.ai/");
+}
+
+/// Only called with addresses that are written in this program.
+pub fn open_page(address: &'static str) {
+    unsafe { ShellExecuteW(None, w!("open"), &HSTRING::from(address), None, None, SW_SHOWNORMAL) };
 }
 
 /// Opens a folder in File Explorer.
@@ -643,7 +653,7 @@ pub fn open_folder(folder: &std::path::Path) -> bool {
 // ---------- Quick-start pill ----------
 // The web view takes a moment to start, so Windows draws the resting island until then.
 
-const SPLASH: PCWSTR = w!("DynamicIslandRustSplash");
+const SPLASH: PCWSTR = w!("DewdropIslandSplash");
 
 unsafe extern "system" fn on_splash(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESULT {
     if msg == WM_TIMER {
@@ -710,5 +720,5 @@ pub fn decrypt(data: &[u8]) -> Result<Vec<u8>> {
 }
 
 pub fn error_box(text: &str) {
-    unsafe { MessageBoxW(None, &HSTRING::from(text), w!("Dynamic Island"), MB_ICONERROR) };
+    unsafe { MessageBoxW(None, &HSTRING::from(text), w!("Dewdrop Island"), MB_ICONERROR) };
 }

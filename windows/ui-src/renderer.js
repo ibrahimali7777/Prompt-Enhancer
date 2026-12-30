@@ -12,17 +12,18 @@ let autoHide = false;
 let pace = 1; // how long movements take, 1 is normal
 let closed = false; // to the background
 let covered = false;
+let dew = ''; // what Dewdrop shows: '', 'listen', 'note' or 'ask' (see dewdrop.js)
 
 function render() {
   const live = timer.running;
-  const state = open ? 'open' : message ? 'message' : live ? 'live' : 'idle';
+  const state = dew || (open ? 'open' : message ? 'message' : live ? 'live' : 'idle');
   el.dataset.state = state;
   $('message').textContent = message;
   const split = state === 'message' && live;
   $('bubble').classList.toggle('split', split);
   el.classList.toggle('split', split);
   document.body.classList.toggle('live', live);
-  document.body.classList.toggle('out', state === 'open' || state === 'message');
+  document.body.classList.toggle('out', state === 'open' || state === 'message' || dew !== '');
   $('panel').inert = !open;
   watchUsage();
 }
@@ -62,7 +63,7 @@ function leave() {
 function enter() {
   island.setInteractive(true);
   clearTimeout(hoverTimer);
-  if (open) return;
+  if (open || dew) return;
   // A short delay stops it opening when the mouse only passes by. The glass uses it to
   // look at what is behind right now.
   const looked = $('move-aside').checked ? null : lookBehind(0, true);
@@ -93,6 +94,7 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') { setOpen(false); island.blur(); }
 });
 island.onToggle(() => {
+  if (dew) return;
   if (open) { setOpen(false); island.blur(); return; }
   showTab('clipboard');
   setOpen(true);
@@ -115,7 +117,9 @@ island.onClosed?.((value) => {
 /* ---------- Glass ---------- */
 let lookedAt = -Infinity;
 let looking = false;
-const PANE = { idle: [108, 30, 15], live: [152, 30, 15], message: [168, 30, 15] };
+const PILL = 2.38;
+const SQUIRCLE = [45, 4]; // the corner of the big shapes, as in style.css
+const PANE = { idle: [108, 30, 15, PILL], live: [152, 30, 15, PILL], message: [168, 30, 15, PILL], listen: [236, 52, 26, 2], note: [400, 52, 26, 2], ask: [420, 178, ...SQUIRCLE] };
 
 // Gives back the memory that starting or drawing needed, once nothing moves any more.
 // Never while the mouse is on the island: then it has to react at once.
@@ -140,7 +144,7 @@ async function lookBehind(age = 0, panelOnly = false) {
     if (!behind) { el.classList.remove('lens'); return; }
     const panel = $('panel');
     for (const canvas of el.querySelectorAll(panelOnly ? '[data-for="open"] .glass' : '.glass')) {
-      const pane = PANE[canvas.parentElement.dataset.for] ?? [panel.offsetWidth, panel.offsetHeight, 28];
+      const pane = PANE[canvas.parentElement.dataset.for] ?? [panel.offsetWidth, panel.offsetHeight, ...SQUIRCLE];
       await Glass.draw(canvas, behind, ...pane, 14);
     }
     if (!document.documentElement.classList.contains('low')) el.classList.add('lens');

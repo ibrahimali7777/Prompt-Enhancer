@@ -51,5 +51,14 @@
     onClosed: on('closed'),
     onDesktop: on('desktop'),
     onChat: on('chat'),
+    dewStart: (text) => call('dew_start', { text }),
+    dewOrder: (order, text = '') => call('dew_order', { order, text }),
+    dewZone: (width, height) => call('dew_zone', { width, height }),
+    dewChoose: (style, target, aloud) => call('dew_choose', { style, target, aloud }),
+    dewKey: (key) => call('dew_key', { key }),
+    dewKeyPage: () => call('dew_key_page'),
+    dewWake: (on) => call('dew_wake', { on }),
+    onDewdrop: on('dewdrop'),
+    onVoice: on('voice'),
   });
 })();

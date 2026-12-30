@@ -1,5 +1,7 @@
+use crate::dewdrop::{self, Choice, Dewdrop};
+use crate::speech;
 use crate::win::{self, Aside, Event, Strip};
-use island_core::{Chat, History, Limit, Preview, Reply, Tool, Usage, MAX_CHARS};
+use island_core::{Chat, History, Limit, Order, Preview, Reply, Tool, Usage, MAX_CHARS};
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 use std::sync::mpsc::{channel, Receiver, RecvTimeoutError, Sender};
@@ -38,6 +40,11 @@ struct Saved {
     folders: Option<Vec<PathBuf>>,
     power: Option<Power>, // None until chosen
     pace: Pace,
+    key: String, // for Gemini
+    wake: bool,  // listen for "Hey Dewdrop"
+    aloud: bool,
+    style: String,
+    target: String,
 }
 
 /// How fast the island moves.
@@ -61,7 +68,7 @@ enum Power {
 
 impl Default for Saved {
     fn default() -> Self {
-        Self { pinned: vec![], note: String::new(), position: 0.5, keep_clear: true, move_aside: true, auto_hide: false, limits: vec![], folders: None, power: None, pace: Pace::Normal }
+        Self { pinned: vec![], note: String::new(), position: 0.5, keep_clear: true, move_aside: true, auto_hide: false, limits: vec![], folders: None, power: None, pace: Pace::Normal, key: String::new(), wake: false, aloud: true, style: "auto".into(), target: String::new() }
     }
 }
 
@@ -183,6 +190,12 @@ struct PageState {
     power: Option<Power>,
     pace: Pace,
     startup: bool,
+    #[serde(rename = "hasKey")]
+    has_key: bool,
+    wake: bool,
+    aloud: bool,
+    style: String,
+    target: String,
 }
 
 /// The page asks for this first, so it is running and the quick-start pill can go.
@@ -199,6 +212,11 @@ fn state(island: Shared) -> PageState {
         pace: island.saved.pace,
         auto_hide: island.saved.auto_hide,
         startup: win::starts_with_windows(),
+        has_key: !island.saved.key.is_empty(),
+        wake: island.saved.wake,
+        aloud: island.saved.aloud,
+        style: island.saved.style.clone(),
+        target: island.saved.target.clone(),
     }
 }
 
@@ -543,6 +561,93 @@ fn use_little_memory(window: &WebviewWindow, little: bool) {
     });
 }
 
+// ---------- Dewdrop ----------
+
+/// The clipboard list only keeps what the person copies, not what Dewdrop pastes.
+pub fn remember_own_copy(app: &AppHandle, text: &str) {
+    lock(&app.state::<Mutex<Island>>()).own_copy = Some(text.to_owned());
+}
+
+fn choice(app: &AppHandle) -> Choice {
+    let state = app.state::<Mutex<Island>>();
+    let saved = &lock(&state).saved;
+    Choice { key: saved.key.clone(), style: saved.style.clone(), target: saved.target.clone(), aloud: saved.aloud }
+}
+
+/// `text` is what was typed; without it Dewdrop listens.
+#[tauri::command]
+fn dew_start(app: AppHandle, text: Option<String>) {
+    let text = text.map(|t| t.chars().take(20_000).collect());
+    Dewdrop::start(&app, text, choice(&app));
+}
+
+#[tauri::command]
+fn dew_order(dewdrop: State<Dewdrop>, order: &str, text: String) {
+    dewdrop.order(match order {
+        "enter" => Order::Enter,
+        "change" => Order::Change(text),
+        "speak" => Order::Speak,
+        "done" => Order::Done,
+        _ => Order::Cancel,
+    });
+}
+
+/// How big the island is while it listens or asks, so clicks reach its buttons.
+#[tauri::command]
+fn dew_zone(dewdrop: State<Dewdrop>, width: f64, height: f64) {
+    *dewdrop.zone.lock().unwrap_or_else(|e| e.into_inner()) = (width.clamp(0.0, WIDTH), height.clamp(0.0, HEIGHT));
+}
+
+#[tauri::command]
+fn dew_choose(island: Shared, style: String, target: String, aloud: bool) {
+    let mut island = lock(&island);
+    (island.saved.style, island.saved.target, island.saved.aloud) = (style.chars().take(20).collect(), target.chars().take(20).collect(), aloud);
+    island.save();
+}
+
+/// Saves the key if Google accepts it. Returns what is wrong, or nothing.
+#[tauri::command(async)]
+fn dew_key(app: AppHandle, key: String) -> String {
+    let key = key.trim().to_owned();
+    if !key.is_empty() {
+        let problem = dewdrop::check_key(&key);
+        if !problem.is_empty() {
+            return problem;
+        }
+    }
+    let state = app.state::<Mutex<Island>>();
+    let mut island = lock(&state);
+    island.saved.key = key;
+    island.save();
+    String::new()
+}
+
+#[tauri::command]
+fn dew_key_page() {
+    win::open_page("https://aistudio.google.com/apikey");
+}
+
+fn wait_for_name(app: &AppHandle, on: bool) {
+    let events = lock(&app.state::<Mutex<Island>>()).events.clone();
+    app.state::<Dewdrop>().wait_for_name(on, move || {
+        let _ = events.send(Event::Voice);
+    });
+}
+
+/// Returns what is wrong, or nothing.
+#[tauri::command(async)]
+fn dew_wake(app: AppHandle, on: bool) -> &'static str {
+    if on && !speech::can_hear_name() {
+        return "Windows has no English speech on this PC";
+    }
+    wait_for_name(&app, on);
+    let state = app.state::<Mutex<Island>>();
+    let mut island = lock(&state);
+    island.saved.wake = on;
+    island.save();
+    ""
+}
+
 // ---------- News from Windows ----------
 
 fn on_event(app: &AppHandle, event: Event) {
@@ -569,6 +674,16 @@ fn on_event(app: &AppHandle, event: Event) {
                 island.update_visibility(hwnd);
             }
             let _ = window.emit("toggle", ());
+        }
+        Event::Voice => {
+            island.hidden_by_fullscreen = false;
+            island.update_visibility(hwnd);
+            drop(island); // starting needs it too
+            if app.state::<Dewdrop>().busy() {
+                app.state::<Dewdrop>().order(Order::Speak);
+            } else {
+                Dewdrop::start(app, None, choice(app));
+            }
         }
         Event::Layout => {
             island.layout(hwnd);
@@ -615,6 +730,7 @@ fn watch(window: WebviewWindow, hwnd: usize, events: Receiver<Event>) {
     let mut cover_at = Instant::now();
     let mut covered = false;
     let mut catching = false; // the mouse is on the closed island, which takes its clicks
+    let mut front = HWND::default();
     let send = |event| {
         let handle = app.clone();
         let _ = app.run_on_main_thread(move || on_event(&handle, event));
@@ -636,6 +752,7 @@ fn watch(window: WebviewWindow, hwnd: usize, events: Receiver<Event>) {
             continue;
         }
         next = Instant::now() + tick;
+        dewdrop::notice_front(&app, &mut front);
         let Some(b) = win::bounds(hwnd) else { continue };
         // The island slides up while another window is behind it, so tabs stay visible.
         // Nothing is known while windows are out of the way, because they will come back.
@@ -662,7 +779,8 @@ fn watch(window: WebviewWindow, hwnd: usize, events: Receiver<Event>) {
                 let island = lock(&state);
                 island.closed || island.saved.auto_hide
             };
-            let (half, height) = if hidden { (33.0, 12.0) } else { (52.0, 44.0) };
+            let zone = *app.state::<Dewdrop>().zone.lock().unwrap_or_else(|e| e.into_inner());
+            let (half, height) = if zone.0 > 0.0 { (zone.0 / 2.0, zone.1) } else if hidden { (33.0, 12.0) } else { (52.0, 44.0) };
             let px = |v: f64| (v * win::scale(hwnd)).round() as i32;
             let on = (p.x - (b.left + b.right) / 2).abs() < px(half) && p.y >= b.top && p.y < b.top + px(height);
             // Never let go in the middle of a drag.
@@ -691,7 +809,7 @@ fn create_tray(app: &AppHandle) -> tauri::Result<()> {
         &PredefinedMenuItem::separator(app)?,
         &MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?,
     ])?;
-    let mut tray = TrayIconBuilder::new().tooltip("Dynamic Island").menu(&menu).show_menu_on_left_click(false).on_menu_event(|app, event| {
+    let mut tray = TrayIconBuilder::new().tooltip("Dewdrop Island").menu(&menu).show_menu_on_left_click(false).on_menu_event(|app, event| {
         if event.id() == "quit" {
             return app.exit(0);
         }
@@ -736,9 +854,10 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     app.manage(Mutex::new(usage));
     app.manage(Mutex::new(island));
     app.manage(Chat::new(&folder, &home));
+    app.manage(Dewdrop::default());
 
     let window = WebviewWindowBuilder::new(app, "island", WebviewUrl::default())
-        .title("Dynamic Island")
+        .title("Dewdrop Island")
         .inner_size(WIDTH, HEIGHT)
         .decorations(false)
         .transparent(true)
@@ -763,10 +882,21 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     app.manage(Aside::new(move || panel_zone(HWND(address as *mut _))));
     thread::spawn(move || watch(window, address, events));
     create_tray(app.handle())?;
+    if lock(&app.state::<Mutex<Island>>()).saved.wake {
+        wait_for_name(app.handle(), true);
+    }
     Ok(())
 }
 
 pub fn run() {
+    // For the build's test: Dewdrop.exe --hear file.wav
+    if let [_, option, file] = &std::env::args().collect::<Vec<_>>()[..] {
+        if option == "--hear" {
+            let heard = speech::count_names(file);
+            let _ = fs::write(format!("{file}.txt"), format!("{heard:?}"));
+            return;
+        }
+    }
     if !win::first_copy() {
         return;
     }
@@ -774,7 +904,8 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             set_keep_clear, set_move_aside, set_power, set_pace, usage, media, panel_open, centre, folders, add_folder, open_folder, remove_folder,
             state, search, copy, pin, remove, clear, pause, save_note, set_interactive, focus, blur, drag_start, drag_move, drag_end,
-            set_auto_hide, set_startup, set_hidden, glass, chat_ready, ask, stop_chat, check_limits, copy_text, open_claude, rest
+            set_auto_hide, set_startup, set_hidden, glass, chat_ready, ask, stop_chat, check_limits, copy_text, open_claude, rest,
+            dew_start, dew_order, dew_zone, dew_choose, dew_key, dew_key_page, dew_wake
         ])
         // Closing leaves the small notch. "Quit" is in the menu of its icon near the clock.
         .on_window_event(|window, event| {

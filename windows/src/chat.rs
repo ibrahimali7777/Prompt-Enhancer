@@ -1,5 +1,5 @@
-//! Chat and limits, using the Claude Code that the user installed: the same rules as
-//! `basic/src/chat.js`. It runs as it is and signs in by itself; the island never sees
+//! Chat and limits, using the Claude Code that the user installed: see also `enhance.rs`.
+//! It runs as it is and signs in by itself; the island never sees
 //! a password or a sign-in.
 
 use crate::usage::Limit;
@@ -108,7 +108,7 @@ impl Chat {
     }
 
     /// Starts Claude Code. It gets no tools and no settings, so it can only talk.
-    fn start(&self, prompt: String, model: &str, session: &[&str]) -> Result<Child, &'static str> {
+    fn start(&self, prompt: String, model: &str, system: &str, session: &[&str]) -> Result<Child, &'static str> {
         const FAILED: &str = "Claude Code could not start.";
         let program = find_claude(&self.home).ok_or("Claude Code was not found on this PC.")?;
         fs::create_dir_all(&self.folder).map_err(|_| FAILED)?;
@@ -116,7 +116,7 @@ impl Chat {
         command
             .args(["-p", "--output-format", "stream-json", "--verbose", "--include-partial-messages"])
             .args(["--tools", "", "--strict-mcp-config", "--setting-sources", "", "--disable-slash-commands"])
-            .args(["--model", model, "--system-prompt", SYSTEM])
+            .args(["--model", model, "--system-prompt", system])
             .args(session)
             .current_dir(&self.folder)
             .stdin(Stdio::piped())
@@ -147,7 +147,7 @@ impl Chat {
         let number = turn.number;
         let session = turn.session.clone();
         let resume: Vec<&str> = session.iter().flat_map(|s| ["--resume", s]).collect();
-        let mut child = match self.start(prompt, "sonnet", &resume) {
+        let mut child = match self.start(prompt, "sonnet", SYSTEM, &resume) {
             Ok(child) => child,
             Err(problem) => return tell(Reply::problem(problem)),
         };
@@ -184,10 +184,22 @@ impl Chat {
         }
     }
 
+    /// One question with its own rules, that is not kept. Waits for the whole answer.
+    pub fn once(&self, system: &str, prompt: String) -> Result<String, String> {
+        let mut child = self.start(prompt, "sonnet", system, &["--no-session-persistence"])?;
+        let (mut text, mut problem) = (String::new(), None);
+        read_all(child.stdout.take(), |reply| {
+            text.push_str(reply.text.as_deref().unwrap_or_default());
+            problem = problem.take().or(reply.problem);
+        });
+        let _ = child.wait();
+        problem.map_or(Ok(text), Err)
+    }
+
     /// Claude Code reports the limits with every answer, so the shortest question is
     /// enough. Waits for the answer, and returns what went wrong, or nothing.
     pub fn check_limits(&self) -> (Vec<Limit>, &'static str) {
-        let Ok(mut child) = self.start("Reply with only: OK".to_owned(), "haiku", &["--no-session-persistence"]) else {
+        let Ok(mut child) = self.start("Reply with only: OK".to_owned(), "haiku", SYSTEM, &["--no-session-persistence"]) else {
             return (vec![], "Could not check");
         };
         let (mut limits, mut problem) = (vec![], false);
@@ -263,6 +275,7 @@ echo '{"type":"result","is_error":false,"session_id":"one"}'
         assert_eq!(first[0].text.as_deref(), Some("hello"));
         assert!(first.last().unwrap().done);
         assert_eq!(ask("hello", false).iter().next().unwrap().text.as_deref(), Some("again hello"));
+        assert_eq!(chat.once("rules", "one".into()).as_deref(), Ok("one"));
         assert_eq!(chat.check_limits(), (vec![Limit { minutes: 10080.0, percent: 50.0, resets: 9.0 }], ""));
         let waiting = ask("wait", false);
         chat.stop();

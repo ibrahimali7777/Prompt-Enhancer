@@ -1,4 +1,4 @@
-//! Reads how much Claude Code and Codex were used: the same rules as `basic/src/usage.js`.
+//! Reads how much Claude Code and Codex were used.
 //! It only takes token counts, session names, project folder names and limits from
 //! the logs those programs keep on this computer. Nothing is sent anywhere.
 
@@ -380,7 +380,7 @@ mod tests {
     // The same made-up logs are used by the basic version's test.
     #[test]
     fn reads_usage_and_only_what_is_new_the_second_time() {
-        let fixture: Value = serde_json::from_str(include_str!("../../basic/test/usage-fixture.json")).unwrap();
+        let fixture: Value = serde_json::from_str(include_str!("../test/usage-fixture.json")).unwrap();
         let home = std::env::temp_dir().join(format!("usage-{}", std::process::id()));
         let _ = fs::remove_dir_all(&home);
         fs::create_dir_all(&home).unwrap();

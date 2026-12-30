@@ -71,13 +71,20 @@ float shape(vec2 at, vec4 b, vec4 m) {
     float wave = sin(a * 3. + time * 3.1) * .6 + sin(a * 5. - time * 4.3) * .4;
     return length(q / b.zw) * min(b.z, b.w) - min(b.z, b.w) - wave * (1.2 + level * 9. + stir * 4. + m.z);
   }
-  // Rounder than a circle at the corners, like Apple's.
-  float r = min(m.x, min(b.z, b.w));
+  // Apple's corner, a squircle: it starts 1.6 times further away than a circle would (60%
+  // smoothing in Figma), so there is no spot where a straight line suddenly turns. Where
+  // there is no room for that it becomes a circle step by step, so pills stay round and
+  // nothing jumps while a shape grows.
+  float half_ = min(b.z, b.w);
+  float circle = max(min(m.x, half_), .5);
+  float r = min(circle * 1.6, half_);
+  float k = 2. + 2. * clamp((r / circle - 1.) / .6, 0., 1.);
   vec2 d = abs(q) - b.zw + r;
-  vec2 o = max(d, 0.);
-  float k = r > min(b.z, b.w) - 1. ? 2. : 2.4; // pills and circles stay truly round
-  float round = pow(pow(o.x, k) + pow(o.y, k), 1. / k);
-  return min(max(d.x, d.y), 0.) + round - r;
+  vec2 o = max(d, 0.) / r;
+  float far = pow(pow(o.x, k) + pow(o.y, k), 1. / k);
+  // Divided by how steep it is, so the glass edge is equally thick all around.
+  vec2 steep = far > .001 ? pow(o / far, vec2(k - 1.)) : vec2(1., 0.);
+  return min(max(d.x, d.y), 0.) + (d.x > 0. || d.y > 0. ? (far - 1.) * r / mix(1., length(steep), min(far, 1.)) : -r);
 }
 
 float join(float a, float b, float k) {
