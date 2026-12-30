@@ -29,13 +29,13 @@ function pretend({ hasKey }) {
       return async (...args) => {
         calls.push([name, ...args]);
         if (name === 'dewKey') return args[0] === 'good' ? '' : 'Google does not accept this key.';
-        if (name === 'glass') { // a colourful wallpaper: blue, green, red, unused
+        if (name === 'glass') { // the same wallpaper as behind the page: blue, green, red, unused
           const [w, h] = [500, 300];
           const data = new Uint8Array(8 + w * h * 4);
           new Uint32Array(data.buffer, 0, 2).set([w, h]);
           for (let i = 0; i < w * h; i++) {
-            const [x, y] = [(i % w) / w, Math.floor(i / w) / h];
-            data.set([200 - 90 * x, 120 + 60 * Math.sin(x * 7 + y * 4), 90 + 150 * x, 0], 8 + i * 4);
+            const x = (i % w) / w;
+            data.set([232 - 40 * x, 176 - 30 * x, 128 + 92 * x, 0], 8 + i * 4);
           }
           return data;
         }
@@ -54,7 +54,7 @@ async function open(options = {}) {
   await page.addInitScript(pretend, { hasKey: true, ...options });
   await page.goto(`http://127.0.0.1:${server.address().port}/index.html`);
   await page.addStyleTag({ content: '' }).catch(() => {}); // the page allows no foreign styles
-  await page.evaluate(() => { document.documentElement.style.background = 'linear-gradient(100deg, #6a78c8, #a08c90 55%, #dca06e)'; });
+  await page.evaluate(() => { document.documentElement.style.background = 'linear-gradient(90deg, rgb(128 176 232), rgb(220 146 192))'; });
   await page.waitForFunction(() => document.querySelector('#island.lens'));
 }
 const tell = (...args) => page.evaluate((a) => window.pretend.tell(...a), args);
@@ -94,10 +94,10 @@ test('speaking, the question, and yes', async () => {
   assert.deepEqual((await calls('dewOrder')).at(-1), ['done']);
   await step({ step: 'thinking' });
   await shot('thinking');
-  await step({ step: 'ask', prompt: 'Create a 3-day gym plan for a beginner.\n\n<b>No machines</b>, only dumbbells. Give each day as a short table with exercise, sets and repeats, and add one line on how to get stronger each week.', heard: 'bhai gym plan', place: 'ChatGPT', listening: true });
+  await step({ step: 'ask', prompt: `Create a 3-day gym plan for a beginner, with dumbbells and no machines.\n\nGive each day as a short table with exercise, sets and repeats. Add one line on how to get stronger each week.\n\n<b>Bold</b> ${'and more '.repeat(60)}`, heard: 'bhai gym plan', place: 'ChatGPT', listening: true });
   assert.equal(await state(), 'ask');
   assert.match(await page.locator('#dew-say').textContent(), /Is this okay\?.*ChatGPT/);
-  assert.match(await page.locator('#dew-prompt').textContent(), /<b>No machines<\/b>/, 'shown as words, not run');
+  assert.match(await page.locator('#dew-prompt').textContent(), /<b>Bold<\/b>/, 'shown as words, not run');
   await shot('ask');
   // The mouse on it lets clicks through to its buttons, and does not open the panel.
   await tell('onCursor', 250, 100);
