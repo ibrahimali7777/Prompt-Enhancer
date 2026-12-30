@@ -165,8 +165,14 @@ impl Place {
     }
 
     /// The prompt has to be on the clipboard already.
-    pub fn paste(&self) -> bool {
-        bring(self.window()) && press(Key::Paste)
+    pub fn paste(&mut self) -> bool {
+        if !bring(self.window()) || !press(Key::Paste) {
+            return false;
+        }
+        sleep(Duration::from_millis(450)); // the app reads the clipboard now
+        // Many apps change their title as soon as something is written, like "*Untitled".
+        self.title = title(self.window());
+        unsafe { GetForegroundWindow() == self.window() }
     }
 
     pub fn take_back(&self) {

@@ -7,7 +7,6 @@ use island_core::{claude_prompt, explain, gemini_request, talk, understand, unde
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::mpsc::{channel, Receiver, Sender};
 use std::sync::{Arc, Mutex, MutexGuard};
-use std::time::Duration;
 use tauri::{AppHandle, Emitter, Manager};
 use windows::Win32::Foundation::HWND;
 
@@ -151,7 +150,7 @@ impl island_core::World for Session {
         let chosen = target.or_else(|| island_core::page_of(&self.choice.target).and_then(|(name, _)| island_core::key_of(name)));
         let last = self.app.state::<Dewdrop>().last_front.load(Ordering::Relaxed);
         // A second version goes to the same place as the first.
-        let place = match self.place.take() {
+        let mut place = match self.place.take() {
             Some(place) if target.is_none() => place,
             _ => hands::find(chosen, last)?,
         };
@@ -160,7 +159,6 @@ impl island_core::World for Session {
         if !self.clipboard(&words) || !place.paste() {
             return Err("Could not paste. The prompt is copied, so press Ctrl+V there.".into());
         }
-        std::thread::sleep(Duration::from_millis(450)); // the app reads the clipboard now
         if let Some(before) = before {
             self.clipboard(&before);
         }

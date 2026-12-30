@@ -67,7 +67,7 @@ $chat = Join-Path $env:TEMP 'chat.ps1'
 Add-Type -AssemblyName System.Windows.Forms
 `$f = New-Object Windows.Forms.Form; `$f.Text = 'Pretend chat'; `$f.StartPosition = 'Manual'; `$f.Bounds = New-Object Drawing.Rectangle 200, 330, 600, 300
 `$b = New-Object Windows.Forms.TextBox; `$b.Multiline = `$true; `$b.Dock = 'Fill'; `$b.Font = New-Object Drawing.Font 'Segoe UI', 14; `$f.Controls.Add(`$b)
-`$b.Add_TextChanged({ [IO.File]::WriteAllText('$draft', `$b.Text) })
+`$b.Add_TextChanged({ if (`$b.Text) { `$f.Text = '*Pretend chat' }; [IO.File]::WriteAllText('$draft', `$b.Text) })
 `$b.Add_KeyDown({ if (`$_.KeyCode -eq 'Return') { `$_.SuppressKeyPress = `$true; [IO.File]::AppendAllText('$log', '[' + `$b.Text + ']'); `$b.Text = '' } })
 [Windows.Forms.Application]::Run(`$f)
 "@ | Set-Content $chat
