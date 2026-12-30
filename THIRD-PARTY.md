@@ -3,7 +3,7 @@
 ## Glass: BubuOS
 
 How the glass bends the picture behind it and catches light at its edge
-(`basic/src/glass.js`) follows the glass shader of
+(`windows/ui-src/glass.js`) follows the glass shader of
 [BubuOS](https://github.com/Hellomyfriend19/BubuOS), rewritten in JavaScript.
 
 MIT License

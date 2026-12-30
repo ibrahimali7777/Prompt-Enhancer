@@ -1,5 +1,5 @@
 # Installs the finished app on a real Windows desktop and checks it there.
-# Used by the GitHub build, for both versions. -Exe is where it installs, inside
+# Used by the GitHub build. -Exe is where it installs, inside
 # the user's local app data folder.
 param([string]$Setup, [string]$Out, [string]$Exe)
 $ErrorActionPreference = 'Stop'
@@ -90,7 +90,7 @@ $app = Start-Process $exe -PassThru
 while ([W]::Top() -eq $before -and $t.Elapsed.TotalSeconds -lt 30) { Start-Sleep -Milliseconds 50 }
 $took = [math]::Round($t.Elapsed.TotalSeconds, 1)
 Start-Sleep 3
-$island = [W]::FindWindow([NullString]::Value, 'Dynamic Island')
+$island = [W]::FindWindow([NullString]::Value, 'Dewdrop Island')
 Check 'island is visible' ([W]::IsWindowVisible($island)) $island
 $top = [W]::Top()
 Check 'strip is reserved' ($top -ge $before + 36) "work area starts at $top, was $before, after $took s on the very first start"
@@ -194,7 +194,7 @@ function Click($x, $y) { [W]::SetCursorPos($x, $y) | Out-Null; Start-Sleep -Mill
 $high = Memory
 [W]::SetCursorPos($mid, $before + 20) | Out-Null
 Start-Sleep 1
-Click ($mid - 57) ($before + 36)
+Click ($mid - 28) ($before + 36)
 Shot 'windows-7-settings'
 # When windows stay where they are, the glass shows the window behind it.
 Click ($mid + 187) ($before + 177)
@@ -211,7 +211,7 @@ Stop-Process -Id $green.Id
 Start-Sleep 2
 [W]::SetCursorPos($mid, $before + 20) | Out-Null
 Start-Sleep 1
-Click ($mid - 57) ($before + 36)
+Click ($mid - 28) ($before + 36)
 Click ($mid + 187) ($before + 177)
 # "Hide at the top until I point there" leaves the small notch, and gives the strip back.
 Click ($mid + 187) ($before + 212)
@@ -223,7 +223,7 @@ Check 'hides at the top as a small notch' ((Light ($mid + 20) ($before + 4)) -lt
 $opened = Until { (Light $mid 218) -lt 0.54 }
 Check 'pointing at the notch opens it' ($opened -ge 0) "after $opened s"
 Start-Sleep 1
-Click ($mid - 57) ($before + 36)
+Click ($mid - 28) ($before + 36)
 Click ($mid + 187) ($before + 212)
 Check 'turning it off brings the pill back' ([W]::Top() -ge $before + 36) "work area starts at $([W]::Top())"
 Click ($mid + 100) ($before + 71)

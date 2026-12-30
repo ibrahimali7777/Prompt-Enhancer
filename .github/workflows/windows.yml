@@ -1,0 +1,60 @@
+name: Windows
+on:
+  push:
+    paths: ['windows/**', 'web/app/enhancer.txt', '.github/workflows/windows.yml']
+  workflow_call:
+permissions:
+  contents: read
+env:
+  EXE: 'Dewdrop Island\dewdrop-island.exe'
+  SETUP: got/Dewdrop-Windows-Setup.exe
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    defaults:
+      run: { shell: pwsh, working-directory: windows }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            windows/target
+          key: windows-${{ hashFiles('windows/Cargo.lock') }}
+      - run: cargo test --locked --lib
+      - run: npx --yes @tauri-apps/cli@2 build --bundles nsis -- --locked
+      - run: |
+          New-Item -ItemType Directory dist | Out-Null
+          Copy-Item target/release/bundle/nsis/*-setup.exe dist/Dewdrop-Windows-Setup.exe
+      - uses: actions/upload-artifact@v4
+        with: { name: windows, path: windows/dist }
+  page:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          npm install --global playwright@1.63.0
+          playwright install --with-deps chromium
+          NODE_PATH=$(npm root -g) node --test windows/test/page.test.mjs
+  test:
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [windows, dewdrop, quit]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: windows, path: got }
+      - shell: pwsh
+        run: |
+          $set = @{ Setup = $env:SETUP; Exe = $env:EXE }
+          if ('${{ matrix.part }}' -eq 'quit') { $set.Times = 12 } else { $set.Out = 'shots' }
+          ./windows/test/${{ matrix.part }}.ps1 @set
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() && matrix.part != 'quit' }}
+        with: { name: 'shots-${{ matrix.part }}', path: shots }

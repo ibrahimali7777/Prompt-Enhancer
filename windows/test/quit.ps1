@@ -26,7 +26,7 @@ foreach ($i in 1..$Times) {
   $out = Join-Path $env:TEMP "quit-$i.txt"
   $p = Start-Process $path -PassThru -RedirectStandardError $out
   $t = [Diagnostics.Stopwatch]::StartNew()
-  do { Start-Sleep -Milliseconds 50; $h = [Q]::FindWindow([NullString]::Value, 'Dynamic Island') } while ($h -eq 0 -and $t.Elapsed.TotalSeconds -lt 30)
+  do { Start-Sleep -Milliseconds 50; $h = [Q]::FindWindow([NullString]::Value, 'Dewdrop Island') } while ($h -eq 0 -and $t.Elapsed.TotalSeconds -lt 30)
   Start-Sleep -Milliseconds (1000 + (Get-Random -Maximum 300))
   if ($i % 2) { [Windows.Forms.Clipboard]::SetText("quit $i"); Start-Sleep -Milliseconds (Get-Random -Maximum 300) }
   $t.Restart()
