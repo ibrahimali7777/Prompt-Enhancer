@@ -1,0 +1,38 @@
+# Builds both apps and puts them on the website. Start it by hand: Actions, Website, Run
+# workflow. It first needs Settings, Pages, Source: "GitHub Actions".
+name: Website
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency: { group: website }
+jobs:
+  windows:
+    uses: ./.github/workflows/windows.yml
+  android:
+    uses: ./.github/workflows/android.yml
+    secrets: inherit
+  publish:
+    needs: [windows, android]
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.pages.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: windows, path: web/downloads }
+      - uses: actions/download-artifact@v4
+        with: { name: android, path: web/downloads }
+      - run: |
+          rm -r web/test
+          cd web/downloads && sha256sum * | tee SHA256.txt
+      - uses: actions/upload-pages-artifact@v3
+        with: { path: web }
+      - id: pages
+        uses: actions/deploy-pages@v4

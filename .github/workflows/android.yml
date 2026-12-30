@@ -1,7 +1,7 @@
 name: Android
 on:
   push:
-    paths: ['android/**', 'web/app/**', '.github/workflows/android.yml']
+    paths: ['android/**', 'web/**', '.github/workflows/android.yml']
   workflow_call:
     secrets:
       ANDROID_KEY: { required: false }
@@ -41,7 +41,7 @@ jobs:
       - run: |
           npm install --global playwright@1.63.0
           playwright install --with-deps chromium
-          NODE_PATH=$(npm root -g) node --test web/test/rules.test.mjs web/test/app.test.mjs
+          NODE_PATH=$(npm root -g) node --test web/test/rules.test.mjs web/test/app.test.mjs web/test/site.test.mjs
   phone:
     needs: build
     runs-on: ubuntu-latest

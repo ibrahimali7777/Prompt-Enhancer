@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Dewdrop: say it roughly, get a clear prompt</title>
+<meta name="description" content="Speak or type a rough idea in any language. Dewdrop writes the clear prompt and gives it to your AI. For Windows, Android and iPhone.">
+<meta name="theme-color" content="#86a8ba">
+<link rel="icon" href="app/icons/192.png">
+<link rel="stylesheet" href="site.css">
+</head>
+<body>
+<canvas id="liquid" aria-hidden="true"></canvas>
+<main>
+  <button id="drop" data-glass="drop" aria-label="Next theme" title="Next theme"></button>
+  <h1>Dewdrop</h1>
+  <p id="lead">Say it roughly, in any language. It writes the clear prompt, gives it to your AI, and sends it only when you say yes.</p>
+  <ul id="get">
+    <li><a data-for="windows" data-glass="windows" data-from="drop" href="downloads/Dewdrop-Windows-Setup.exe" download>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6.200 11 5.200v6.300H4zM13 4.900l7-1v7.600h-7zM4 13.500h7v6.300l-7-1zM13 13.500h7v7.600l-7-1z"/></svg>
+      <b>Windows</b><span>Download for Windows 11</span></a></li>
+    <li><a data-for="android" data-glass="android" data-from="drop" href="downloads/Dewdrop.apk" download>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 17.500a8 8 0 0 1 16 0zM7.500 11 5.800 8M16.500 11l1.700-3M9 14.200v.1M15 14.200v.1"/></svg>
+      <b>Android</b><span>Download the APK</span></a></li>
+    <li><a data-for="iphone" data-glass="iphone" data-from="drop" href="app/">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6.500" y="3" width="11" height="18" rx="3"/><path d="M10.500 5.800h3"/></svg>
+      <b>iPhone</b><span>Open the web app</span></a></li>
+  </ul>
+  <p id="how" role="status"></p>
+</main>
+<script type="module" src="site.js"></script>
+</body>
+</html>

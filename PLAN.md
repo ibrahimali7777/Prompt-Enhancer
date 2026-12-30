@@ -25,7 +25,7 @@ It cannot click, read other windows, open files or run commands.
 
 Built from a copy of the Dynamic Island. The original repository is not changed.
 
-1. Say "Hey Dewdrop", or press Ctrl+Alt+Space.
+1. Say "Hey Dewdrop", or press Alt+Shift+Space. (Ctrl+Alt+Space is already used by the Claude app.)
 2. The pill opens and shows your voice. Say: "Tell ChatGPT to make me a gym plan, three days, no machines."
 3. It writes the prompt, goes to ChatGPT and pastes it.
 4. The pill asks "Is this okay?" Say **enter**, **cancel**, or what to change.
@@ -60,6 +60,16 @@ when they come close, as drops do. The same drop is the logo, the microphone and
 | **Midnight** | New | Black with the orange of the Dynamic Island |
 
 One rule everywhere: a calm background, near-black words, and only the drop has a strong colour.
+
+## Corners
+
+Apple's corners are not parts of circles. A normal rounded corner joins a straight line to a
+circle, and the eye feels the spot where it suddenly turns. Every big shape here has a
+**squircle** instead: the curve starts 1.6 times earlier (60% corner smoothing in Figma) and
+gets stronger little by little. The liquid draws it itself (`web/app/liquid.js`), so it is
+also there on iPhones; other shapes use `corner-shape: squircle` where the browser knows it.
+Pills and round buttons stay truly round, and a shape that grows from a pill into a card
+changes from one to the other without a jump.
 
 ## Movement
 
