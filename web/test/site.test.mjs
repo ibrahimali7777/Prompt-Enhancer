@@ -39,7 +39,7 @@ test('without its script the page still has its drop, cards and downloads', asyn
   await page.waitForTimeout(1300);
   const look = (id) => page.locator(id).first().evaluate((e) => { const c = getComputedStyle(e); return [c.backgroundImage, c.backgroundColor, c.boxShadow].join(' '); });
   assert.match(await look('#drop'), /radial-gradient/);
-  assert.match(await look('#get a'), /rgba\(255, 255, 255, 0\.1/);
+  assert.match(await look('#get a'), /rgba\(255, 255, 255, 0\.6/);
   assert.equal(await page.locator('#get a[download]').count(), 2);
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/site-plain.png` });
   await browser.close();

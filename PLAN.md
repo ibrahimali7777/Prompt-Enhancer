@@ -58,7 +58,6 @@ when they come close, as drops do. The same drop is the logo, the microphone and
 | **Grey** | NextChair, grey | Quiet silver |
 | **Frost** | New | White and icy blue folds |
 | **Midnight** | New | Black with the orange of the Dynamic Island |
-| **Dusk** | A picture you sent, in the style of the island's demo | Dark violet waves, each with a thin line of light |
 
 One rule everywhere: a calm background, near-black words, and only the drop has a strong colour.
 

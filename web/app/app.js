@@ -29,7 +29,7 @@ const liquid = createLiquid($('liquid'));
 if (!liquid) root.classList.add('plain');
 const wake = () => liquid?.wake();
 
-const sky = (t) => t.silk || t.waves ? `linear-gradient(150deg, ${t.sky[0]}, ${t.sky[1]} 45%, ${t.sky[2]} 80%, ${t.sky[3]})` : `linear-gradient(${t.sky[0]}, ${t.sky[1]} 18%, ${t.sky[2]} 42%, ${t.sky[3]} 92%)`;
+const sky = (t) => t.silk ? `linear-gradient(150deg, ${t.sky[0]}, ${t.sky[1]} 45%, ${t.sky[2]} 80%, ${t.sky[3]})` : `linear-gradient(${t.sky[0]}, ${t.sky[1]} 18%, ${t.sky[2]} 42%, ${t.sky[3]} 92%)`;
 
 function setTheme(name) {
   theme = name;

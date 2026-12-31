@@ -16,8 +16,8 @@ choose, asks "Is this okay?", and sends it only when you say yes.
 | **iPhone** | A web app: Safari, Share, **Add to Home Screen** | `web/app/` |
 | **Website** | [rslimited.me/dewdrop](https://rslimited.me/dewdrop/) | `web/` |
 
-The waves are our own drawing: the app's **Dusk** theme, and a [4K wallpaper](docs/wallpaper.jpg)
-for your desktop. `web/test/pictures.mjs` draws all of these pictures.
+The [wallpaper](docs/wallpaper.jpg) behind the glass is our own drawing. `web/test/pictures.mjs`
+draws these pictures.
 
 [PLAN.md](PLAN.md) has the name, look, themes and movement.
 

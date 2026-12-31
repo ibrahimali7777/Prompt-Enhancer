@@ -19,7 +19,6 @@ uniform vec4 glow[3];   // soft lights: colour and strength
 uniform vec3 accent;
 uniform vec3 other;
 uniform float silk;     // folds instead of a sky
-uniform float waves;    // sheets with a thin line of light on their edge
 uniform float dark;
 uniform vec4 box[${MAX}];   // middle, half size
 uniform vec4 more[${MAX}];  // corner, is the drop, how much it wobbles, 0
@@ -38,51 +37,6 @@ vec3 folds(vec2 at, float soft) {
   c = mix(c, sky[2], lit * .95 * side);
   c = mix(c, sky[3], pow(lit, 3.2) * .62 * side);
   return c * mix(vec3(1.), mix(sky[0] * .5 + .5, vec3(.66), dark), smoothstep(.45, 1., f) * (1. - soft * .5));
-}
-
-// One sheet: it covers everything left of its edge. Its edge catches a thin line of light,
-// glows inwards, and throws a shadow on what lies below. "x" is where the edge is at this
-// height, "lean" how much it leans, "bright" how much light it gets here.
-vec3 sheet(vec3 below, vec2 at, float x, float lean, float bright, float soft) {
-  float d = (at.x - x * size.x) / sqrt(1. + lean * lean); // from the edge, in page pixels
-  float big = size.x + size.y;
-  vec3 c = below * (1. - .62 * exp(-max(d, 0.) / (big * .035)));
-  vec3 self = mix(sky[0], sky[1], .35 + .65 * exp(min(d, 0.) / (big * .16)));
-  self = mix(self, sky[2], bright * (.62 * exp(min(d, 0.) / (big * .055)) + .10 * exp(min(d, 0.) / (big * .012))));
-  c = mix(self, c, smoothstep(-.7 - 9. * soft, .7 + 9. * soft, d));
-  float wide = mix(.95, 7., soft);
-  c = mix(c, sky[3], bright * mix(.92, .34, soft) * exp(-d * d / (wide * wide)));
-  return c + sky[2] * bright * .20 * exp(-abs(d) / (big * .006));
-}
-
-// Dark waves that pour from the top right to the bottom left.
-vec3 sheets(vec2 at, float soft) {
-  float y = at.y / size.y;
-  float t = time * .06;
-  float tall = size.x / size.y;
-  float up = 1. - y;
-  vec2 q = at / size;
-  vec3 c = mix(sky[0], sky[1], .25 + .75 * q.x * (.35 + .65 * y));
-  c = mix(c, glow[0].rgb, glow[0].a * smoothstep(.55, 1.15, q.x) * (.45 + .55 * sin(y * 3.1)));
-  float a = .77 + .37 * up * up + .012 * sin(t + y * 4.);
-  c = sheet(c, at, a, -.74 * up * tall, .30 + .40 * up, soft);
-  a = .30 + .80 * up * up + .016 * sin(t * 1.2 + y * 5. + 1.);
-  c = sheet(c, at, a, -1.60 * up * tall, .42 + .50 * sin(y * 3.1), soft);
-  // The next two bend back at the top, like a wave about to break.
-  float s = clamp((y - .13) / .84, 0., 1.);
-  float fall = s * s * (3. - 2. * s);
-  float steep = 6. * s * (1. - s) / .84;
-  float h = exp(-y * y / .030);
-  float turn = 2. * y / .030 * h;
-  a = .74 * (1. - fall) - .19 * h - .02 + .016 * sin(t * .9 + y * 4. + 2.);
-  c = sheet(c, at, a, (-.74 * steep + .19 * turn) * tall, .40 + .55 * smoothstep(1.05, .15, y), soft);
-  s = clamp((y - .10) / .80, 0., 1.);
-  fall = s * s * (3. - 2. * s);
-  steep = 6. * s * (1. - s) / .80;
-  h = exp(-y * y / .022);
-  turn = 2. * y / .022 * h;
-  a = .385 * (1. - fall) - .11 * h - .015 + .014 * sin(t * 1.1 + y * 5.);
-  return sheet(c, at, a, (-.385 * steep + .11 * turn) * tall, .35 + .55 * smoothstep(.95, .1, y), soft);
 }
 
 // A pale sky with three soft lights that drift slowly.
@@ -104,9 +58,9 @@ vec3 air(vec2 at) {
 }
 
 vec3 wallpaper(vec2 at, float soft) {
-  if (waves > .99) return sheets(at, soft);
-  vec3 c = silk < .01 ? air(at) : silk > .99 ? folds(at, soft) : mix(air(at), folds(at, soft), silk);
-  return waves < .01 ? c : mix(c, sheets(at, soft), waves);
+  if (silk < .01) return air(at);
+  if (silk > .99) return folds(at, soft);
+  return mix(air(at), folds(at, soft), silk);
 }
 
 float shape(vec2 at, vec4 b, vec4 m) {
@@ -159,7 +113,7 @@ void main() {
     n /= max(length(n), .0001);
     float deep = max(0., -d);
     // The edge gathers the colours from far around it.
-    float bend = mix(exp(-deep / 8.) * 110. + exp(-deep / 30.) * 26., exp(-deep / 9.) * 46. + exp(-deep / 34.) * 12., max(silk, waves));
+    float bend = mix(exp(-deep / 8.) * 110. + exp(-deep / 30.) * 26., exp(-deep / 9.) * 46. + exp(-deep / 34.) * 12., silk);
     float soft = smoothstep(0., 20., deep);
     vec2 to = at - n * bend;
     vec3 g = vec3(wallpaper(to - n * bend * .12, soft).r, wallpaper(to, soft).g, wallpaper(to + n * bend * .12, soft).b);
@@ -220,7 +174,7 @@ export function createLiquid(canvas) {
   gl.enableVertexAttribArray(0);
   gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
   const at = (name) => gl.getUniformLocation(program, name);
-  const U = Object.fromEntries(['size', 'scale', 'time', 'level', 'stir', 'sky', 'glow', 'accent', 'other', 'silk', 'dark', 'waves', 'box', 'more'].map((n) => [n, at(n)]));
+  const U = Object.fromEntries(['size', 'scale', 'time', 'level', 'stir', 'sky', 'glow', 'accent', 'other', 'silk', 'dark', 'box', 'more'].map((n) => [n, at(n)]));
 
   const shapes = new Map(); // name → { now, speed, goal, drop }
   let detail = Math.min(devicePixelRatio || 1, 2);
@@ -315,7 +269,6 @@ export function createLiquid(canvas) {
     gl.uniform3fv(U.accent, new Float32Array(paint.slice(24, 27)));
     gl.uniform1f(U.silk, paint[30]);
     gl.uniform1f(U.dark, paint[31]);
-    gl.uniform1f(U.waves, paint[32]);
     gl.uniform3fv(U.other, new Float32Array(paint.slice(27, 30)));
     gl.uniform4fv(U.box, box);
     gl.uniform4fv(U.more, more);
@@ -358,7 +311,7 @@ export function createLiquid(canvas) {
     setLevel(v) { wantLevel = Math.min(1, Math.max(0, v)); wake(); },
     setStir(on) { wantStir = on ? 1 : 0; wake(); },
     setCalm(on) { calm = on; wake(); },
-    setTheme(t) { wantPaint = [...t.sky.flatMap(rgb), ...t.glow.flatMap(([c, a]) => [...rgb(c), a]), ...rgb(t.accent), ...rgb(t.other), Number(Boolean(t.silk)), Number(Boolean(t.dark)), Number(Boolean(t.waves))]; paint ??= [...wantPaint]; wake(); },
+    setTheme(t) { wantPaint = [...t.sky.flatMap(rgb), ...t.glow.flatMap(([c, a]) => [...rgb(c), a]), ...rgb(t.accent), ...rgb(t.other), Number(Boolean(t.silk)), Number(Boolean(t.dark))]; paint ??= [...wantPaint]; wake(); },
     // A tap: the glass gives way like jelly.
     tap(name) {
       const s = shapes.get(name);

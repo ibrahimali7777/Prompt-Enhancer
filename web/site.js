@@ -16,7 +16,7 @@ root.classList.toggle('plain', !liquid); // the page starts plain, in case this 
 liquid?.setCalm(matchMedia('(prefers-reduced-motion: reduce)').matches);
 
 const names = Object.keys(THEMES);
-let now = names.indexOf('dusk');
+let now = 0;
 function paint() {
   const t = THEMES[names[now]];
   liquid?.setTheme(t);
