@@ -29,3 +29,19 @@ test('the website fits, names the right download and changes its theme', async (
   await browser.close();
   site.close();
 });
+
+test('without its script the page still has its drop, cards and downloads', async () => {
+  const site = await serve(path.resolve(import.meta.dirname, '..'));
+  const browser = await chromium.launch();
+  const page = await browser.newPage({ viewport: { width: 1280, height: 760 } });
+  await page.route('**/site.js', (route) => route.fulfill({ status: 403 }));
+  await page.goto(site.url);
+  await page.waitForTimeout(1300);
+  const look = (id) => page.locator(id).first().evaluate((e) => { const c = getComputedStyle(e); return [c.backgroundImage, c.backgroundColor, c.boxShadow].join(' '); });
+  assert.match(await look('#drop'), /radial-gradient/);
+  assert.match(await look('#get a'), /rgba\(255, 255, 255, 0\.1/);
+  assert.equal(await page.locator('#get a[download]').count(), 2);
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/site-plain.png` });
+  await browser.close();
+  site.close();
+});

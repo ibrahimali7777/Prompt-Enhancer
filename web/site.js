@@ -12,7 +12,7 @@ const HOW = {
 // The liquid follows the page, so it needs everything to fit on the screen.
 const roomy = document.querySelector('main').scrollHeight <= innerHeight + 1;
 const liquid = roomy ? createLiquid($('liquid')) : null;
-if (!liquid) root.classList.add('plain');
+root.classList.toggle('plain', !liquid); // the page starts plain, in case this file never comes
 liquid?.setCalm(matchMedia('(prefers-reduced-motion: reduce)').matches);
 
 const names = Object.keys(THEMES);
