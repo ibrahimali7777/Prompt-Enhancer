@@ -58,8 +58,17 @@ when they come close, as drops do. The same drop is the logo, the microphone and
 | **Grey** | NextChair, grey | Quiet silver |
 | **Frost** | New | White and icy blue folds |
 | **Midnight** | New | Black with the orange of the Dynamic Island |
+| **Aurora** | Pinterest: northern lights | Curtains of green, blue and violet light that move over a night sky |
+| **Ocean** | Pinterest: deep blue apps | Shafts of light falling into deep water |
+| **Emerald** | Pinterest: emerald and gold apps | Dark green silk with a golden drop |
+| **Velvet** | Pinterest: silk wallpapers | Wine-red silk with a coral drop |
+| **Latte** | Pinterest: coffee and cream apps | Cream silk with a coffee drop |
+| **Opal** | Pinterest: pearly silk | Lilac, pink and mint silk |
+| **Sunset** | Pinterest: sunset apps | Blue that turns into peach and gold |
+| **Matcha** | Pinterest: soft green apps | Pale green, very calm |
+| **Aura** | Pinterest: aura gradients | Violet, pink and apricot light |
 
-One rule everywhere: a calm background, near-black words, and only the drop has a strong colour.
+One rule everywhere: a calm background, words that are easy to read on it, and only the drop has a strong colour.
 
 ## Corners
 
@@ -76,11 +85,20 @@ changes from one to the other without a jump.
 | Moment | What happens |
 |---|---|
 | First start | A drop falls from the island, wobbles, and grows into the welcome glass |
-| Listening | The drop swells with your voice |
-| Thinking | The drop stirs |
+| Choosing a theme | The new colours pour over the screen from the point you touched |
+| Touching the wallpaper | A ring runs over the water and bends what is under it |
+| Listening | The drop swells with your voice, and loud words make rings |
+| Sending words | A small drop carries them from the text field into the big one |
+| Thinking | Three small drops leave the big one, circle around it and flow back |
 | Ready | The answer pours out of the drop into a card |
+| Opening the AI | A small drop flies up into the island |
+| Choosing an AI | The dark pill glides over to it |
 | Opening a page | It pours out of the button you pressed, and flows back into it |
 | Any tap | The glass gives way like jelly, and the picture on it moves once |
+
+To stay smooth, the liquid does only the work that can be seen: the wallpaper is drawn small, a
+strip per frame; a new theme draws only its growing edge; a ring only where it is; and a glass
+shape only looks at its neighbours.
 
 ## Sign-in
 

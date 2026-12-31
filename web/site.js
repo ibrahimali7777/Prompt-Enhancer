@@ -17,15 +17,20 @@ liquid?.setCalm(matchMedia('(prefers-reduced-motion: reduce)').matches);
 
 const names = Object.keys(THEMES);
 let now = 0;
-function paint() {
+function paint(from) {
   const t = THEMES[names[now]];
-  liquid?.setTheme(t);
+  liquid?.setTheme(t, from);
   for (const [name, colour] of [['--ink', t.text], ['--soft', t.soft], ['--accent', t.accent], ['--sky', `linear-gradient(${t.sky.join(',')})`]]) root.style.setProperty(name, colour);
   root.classList.toggle('dark', Boolean(t.dark));
   document.querySelector('meta[name=theme-color]').content = t.sky[0];
 }
 paint();
-$('drop').onclick = () => { now = (now + 1) % names.length; paint(); liquid?.tap('drop'); };
+$('drop').onclick = () => { // the next colours pour out of the drop
+  now = (now + 1) % names.length;
+  const r = $('drop').getBoundingClientRect();
+  paint([r.left + r.width / 2, r.top + r.height / 2]);
+  liquid?.tap('drop');
+};
 
 const agent = navigator.userAgent;
 const mine = /Android/.test(agent) ? 'android' : /iPhone|iPad/.test(agent) || (/Mac/.test(agent) && navigator.maxTouchPoints > 1) ? 'iphone' : /Windows/.test(agent) ? 'windows' : '';

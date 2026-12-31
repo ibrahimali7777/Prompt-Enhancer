@@ -14,8 +14,8 @@ before(async () => {
 after(async () => { await browser.close(); site.close(); });
 
 const PROMPT = 'Write a gym plan for three days a week without machines.';
-async function start(saved = { met: true, key: 'AIza-test' }, { glass = false } = {}) {
-  const context = await browser.newContext({ viewport: { width: 393, height: 760 }, hasTouch: true, isMobile: true, reducedMotion: 'reduce', serviceWorkers: 'block' });
+async function start(saved = { met: true, key: 'AIza-test' }, { glass = false, moving = false } = {}) {
+  const context = await browser.newContext({ viewport: { width: 393, height: 760 }, hasTouch: true, isMobile: true, reducedMotion: moving ? 'no-preference' : 'reduce', serviceWorkers: 'block' });
   const page = await context.newPage();
   page.setDefaultTimeout(6000);
   const t = { page, asked: [], opened: [], errors: [], next: { heard: '', target: 'here', action: 'prompt', prompt: PROMPT }, status: 200 };
@@ -143,5 +143,33 @@ test('the liquid runs, and keeps its shapes where the buttons are', { concurrenc
   await t.page.keyboard.press('Escape');
   await t.page.waitForSelector('#sheet', { state: 'hidden' });
   assert.equal(await t.page.evaluate(() => window.dewdropBack()), false);
+  await t.done();
+});
+
+test('every theme can be read, and the movements never draw a frame twice', { concurrency: true }, async () => {
+  const { THEMES } = await import('../app/themes.js');
+  const light = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((c) => (c <= 0.04 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)).reduce((sum, c, i) => sum + c * [0.2126, 0.7152, 0.0722][i], 0);
+  const contrast = (a, b) => (Math.max(light(a), light(b)) + 0.05) / (Math.min(light(a), light(b)) + 0.05);
+  for (const t of Object.values(THEMES)) assert.ok(contrast(t.accent, t.on ?? '#ffffff') >= 2.9, `${t.name}: ${contrast(t.accent, t.on ?? '#ffffff')}`);
+
+  const t = await start({ met: true, key: 'AIza-test' }, { glass: true, moving: true });
+  await t.page.tap('#open-settings');
+  await t.page.tap('#sheet [data-theme=aurora]');
+  assert.equal(await t.page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--ink')), '#ffffff');
+  await t.page.tap('#close');
+  await t.page.waitForSelector('#sheet', { state: 'hidden' });
+  await t.page.touchscreen.tap(200, 150); // a ring on the water
+  await t.page.fill('#text', 'gym plan'); // its words fly into the drop, and make a ring there
+  await t.page.press('#text', 'Enter');
+  await t.state('ready');
+  await t.page.waitForTimeout(900);
+  const times = await t.page.evaluate(() => new Promise((done) => { // two loops would both run at the same time
+    const real = window.requestAnimationFrame;
+    const all = [];
+    window.requestAnimationFrame = (f) => real((now) => { all.push(now); f(now); });
+    setTimeout(() => { window.requestAnimationFrame = real; done(all); }, 700);
+  }));
+  assert.ok(times.length > 1);
+  assert.equal(new Set(times).size, times.length);
   await t.done();
 });

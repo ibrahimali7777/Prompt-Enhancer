@@ -4,13 +4,15 @@
 // Because the wallpaper is drawn here too, this works on iPhones, where web pages cannot
 // bend what is behind them.
 
-const MAX = 10;
+const MAX = 14;
 
 // Drawing it costs little, so that it runs smoothly on phones: the wallpaper is drawn small,
 // a strip per frame, into a picture that everything else only looks up. The glass is worked
 // out only in and around the glass shapes, and nowhere else.
 const PAD = 52;   // how far around a shape its shadow reaches
 const OVER = 64;  // how much wallpaper there is beyond the screen, for glass near the side
+
+const RING = 90;  // how wide the edge of a new theme is while it pours in
 
 const HEAD = `
 precision highp float;
@@ -27,7 +29,10 @@ uniform float soft;     // blurred, as seen through thick glass
 uniform vec3 sky[4];    // top to bottom
 uniform vec4 glow[3];   // soft lights: colour and strength
 uniform float silk;     // folds instead of a sky
+uniform float aurora;
+uniform float beams;
 uniform float dark;
+uniform vec4 wave;      // a new theme pours in: from where, how far, and how far a frame ago
 
 // Folded silk: every fold has one crisp lit edge and falls away softly. "soft" blurs it.
 vec3 folds(vec2 at, float soft) {
@@ -57,6 +62,23 @@ vec3 air(vec2 at) {
   vec2 a = (q - vec2(.86 + .10 * sin(t * 1.3), .16 + .05 * cos(t))) * wide;
   vec2 b = (q - vec2(.04 + .10 * cos(t * 1.1), .47 + .07 * sin(t * .9))) * wide;
   vec2 d = (q - vec2(.92 + .12 * sin(t * .8 + 2.), .82 + .05 * cos(t * 1.2))) * wide;
+  if (aurora > .5) {
+    // Three curtains of light: crisp below, fading upwards, with rays that wander.
+    for (int i = 0; i < 3; i++) {
+      float n = float(i);
+      float foot = .30 + .12 * n + .075 * sin(q.x * 3.4 + n * 2.1 + t * 2.) + .035 * sin(q.x * 7.3 - n * 1.7 - t * 3.);
+      float high = foot - q.y;
+      float ray = .60 + .40 * sin(q.x * 23. + n * 4. + 3. * sin(q.x * 5. + t * 2.) + t * 4.);
+      c += glow[i].rgb * glow[i].a * smoothstep(-.05, .03, high) * exp(-max(high, 0.) * (6.5 - n)) * ray;
+    }
+    return c;
+  }
+  if (beams > .5) {
+    vec2 s = (q - vec2(.22, -.4)) * vec2(size.x / size.y, 1.);
+    float turn = atan(s.x, s.y);
+    float ray = .5 + .5 * sin(turn * 17. + t * 3.) * sin(turn * 31. - t * 4. + 1.);
+    c += glow[0].rgb * ray * ray * .55 * exp(-max(q.y, 0.) * 2.8);
+  }
   c = mix(c, glow[0].rgb, glow[0].a * exp(-dot(a, a) * 7.));
   c = mix(c, glow[1].rgb, glow[1].a * exp(-dot(b, b) * 6.));
   c = mix(c, glow[2].rgb, glow[2].a * exp(-dot(d, d) * 6.));
@@ -65,20 +87,61 @@ vec3 air(vec2 at) {
 
 void main() {
   vec2 at = gl_FragCoord.xy / small * (size + ${2 * OVER}.) - ${OVER}.;
-  vec3 c = silk < .01 ? air(at) : silk > .99 ? folds(at, soft) : mix(air(at), folds(at, soft), silk);
-  gl_FragColor = vec4(c, 1.);
+  float shows = 1.;
+  float rim = 0.;
+  if (wave.z > 0.) {
+    vec2 q = at - wave.xy;
+    float turn = atan(q.y, q.x);
+    float far = length(q) * (1. + .05 * sin(turn * 3. + 1.) + .03 * sin(turn * 5.));
+    float deep = wave.z - far;
+    // Only the ring that is new since the last frame has to be drawn.
+    if (deep < 0. || far < wave.w - ${RING}.) discard;
+    shows = smoothstep(0., 22., deep);
+    rim = exp(-(deep - 20.) * (deep - 20.) / 130.);
+  }
+  vec3 c = silk > .5 ? folds(at, soft) : air(at);
+  gl_FragColor = vec4(c + rim * mix(.30, .16, dark), shows);
 }`;
 
 const LOOK = `
 uniform sampler2D sharp;
 vec2 spot(vec2 at) { return (at + ${OVER}.) / (size + ${2 * OVER}.); }
 vec2 here() { return vec2(gl_FragCoord.x, size.y * scale - gl_FragCoord.y) / scale; }
+#ifdef RINGS
+// Rings on the water: which way they push what is seen through them, and their light.
+uniform vec4 rings[3];  // middle, how far, how strong
+uniform int ringing;    // how many there are
+vec3 ripple(vec2 at) {
+  vec3 sum = vec3(0.);
+  for (int i = 0; i < 3; i++) {
+    if (i >= ringing) break;
+    vec2 q = at - rings[i].xy;
+    float far = max(length(q), 1.);
+    float e = (far - rings[i].z) / 20.;
+    float high = exp(-e * e) * rings[i].w;
+    vec2 push = q / far * e * high;
+    sum += vec3(push * 34., dot(push, vec2(-.080, -.138)) + high * .035);
+  }
+  return sum;
+}
+#else
+vec3 ripple(vec2 at) { return vec3(0.); }
+#endif
 // A trace of grain, so wide soft colours show no steps.
 vec4 paint(vec3 c) { return vec4(c + (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - .5) / 160., 1.); }
 `;
 
 const PLAIN = `${HEAD}${LOOK}
-void main() { gl_FragColor = paint(texture2D(sharp, spot(here())).rgb); }`;
+void main() {
+  vec3 ring = ripple(here());
+  gl_FragColor = paint(texture2D(sharp, spot(here() + ring.xy)).rgb + ring.z);
+}`;
+
+const COPY = `
+precision highp float;
+uniform sampler2D sharp;
+uniform vec2 size;
+void main() { gl_FragColor = texture2D(sharp, gl_FragCoord.xy / size); }`;
 
 const GLASS = `${HEAD}${LOOK}
 uniform sampler2D blurred;
@@ -89,14 +152,14 @@ uniform vec3 other;
 uniform float silk;
 uniform float dark;
 uniform int count;
-uniform int drop;           // which shape is the drop
 uniform vec4 box[${MAX}];   // middle, half size
-uniform vec4 more[${MAX}];  // corner, is the drop, how much it wobbles, 0
+uniform vec4 more[${MAX}];  // corner, is the drop, how much it wobbles, is coloured
 
 // How far a point is from the edge of a shape (inside is less than 0), and which way is out.
 vec3 shape(vec2 at, vec4 b, vec4 m) {
   vec2 q = at - b.xy;
-  if (m.y > .5) {
+  vec2 rim = abs(q) - b.zw;
+  if (m.y > .5 && max(rim.x, rim.y) < ${PAD + 24}.) {
     float a = atan(q.y, q.x);
     float r = min(b.z, b.w);
     float high = 1.2 + level * 9. + stir * 4. + m.z;
@@ -108,7 +171,6 @@ vec3 shape(vec2 at, vec4 b, vec4 m) {
     return vec3(length(q / b.zw) * r - r - wave * high, normalize(n));
   }
   vec2 side = vec2(q.x < 0. ? -1. : 1., q.y < 0. ? -1. : 1.);
-  vec2 rim = abs(q) - b.zw;
   // Too far away to matter exactly.
   if (max(rim.x, rim.y) > ${PAD + 12}.) return vec3(length(max(rim, 0.)), side * .7071);
   // Apple's corner, a squircle: it starts 1.6 times further away than a circle would (60%
@@ -146,9 +208,10 @@ void main() {
   vec2 at = here();
   vec3 edge = all(at);
   float d = edge.x;
+  vec3 ring = ripple(at);
   vec3 c = vec3(0.);
   if (d > -1.) {
-    c = texture2D(sharp, spot(at)).rgb;
+    c = texture2D(sharp, spot(at + ring.xy)).rgb + ring.z;
     // A soft shadow in the colour of the sky, never grey. It falls down a little.
     float below = d > 0. ? max(all(at - vec2(0., 10.)).x, 0.) : 0.;
     vec3 shade = c * c * mix(vec3(.62), accent, .12);
@@ -161,12 +224,13 @@ void main() {
     // The edge gathers the colours from far around it.
     float bend = mix(exp(-deep / 8.) * 110. + exp(-deep / 30.) * 26., exp(-deep / 9.) * 46. + exp(-deep / 34.) * 12., silk);
     float soft = smoothstep(0., 20., deep);
-    vec2 to = at - n * bend;
+    vec2 to = at - n * bend + ring.xy;
     vec3 g = texture2D(blurred, spot(to)).rgb;
     if (soft < 1.) {
       vec2 apart = n * bend * .12;
       g = mix(vec3(texture2D(sharp, spot(to - apart)).r, texture2D(sharp, spot(to)).g, texture2D(sharp, spot(to + apart)).b), g, soft);
     }
+    if (dark > 0.) g /= 1. + dark * 3.2 * max(dot(g, vec3(.25, .65, .10)) - .16, 0.); // bright lights behind it are dimmed
     vec3 night = mix(g * .66 + .035, g * 1.12, exp(-deep / 7.)); // darker behind white text
     g = mix(mix(g, vec3(1.), .66 - .34 * exp(-deep / 6.)), night, dark);
 
@@ -180,10 +244,13 @@ void main() {
     }
 
     for (int i = 0; i < ${MAX}; i++) {
-      if (i != drop) continue;
+      if (i >= count) break;
+      if (more[i].w < .5) continue;
+      vec2 off = abs(at - box[i].xy) - box[i].zw;
+      if (max(off.x, off.y) > 24.) continue;
       // A ball of coloured water: it gathers the light at the side it leaves.
       float in_ = smoothstep(3., -3., shape(at, box[i], more[i]).x);
-      if (in_ <= 0.) break;
+      if (in_ <= 0.) continue;
       vec2 q = (at - box[i].xy) / box[i].zw;
       float far = min(dot(q, q), 1.);
       float up = dot(q, sun); // 1 where the light comes in
@@ -197,7 +264,6 @@ void main() {
       s.y += s.x * s.x * .55;
       w += .75 * smoothstep(1., .2, length(s / vec2(.32, .12)));
       g = mix(g, min(w, 1.), in_);
-      break;
     }
     c = mix(c, g, smoothstep(.6, -.6, d * min(scale, 1.5)));
   }
@@ -223,12 +289,15 @@ export function createLiquid(canvas) {
     if (!gl.getProgramParameter(program, gl.LINK_STATUS)) return null;
     return { program, ...Object.fromEntries(names.map((n) => [n, gl.getUniformLocation(program, n)])) };
   }
-  const back = build(WALLPAPER, ['size', 'time', 'small', 'soft', 'sky', 'glow', 'silk', 'dark']);
-  const plain = build(PLAIN, ['size', 'scale', 'sharp']);
-  const glass = build(GLASS, ['size', 'scale', 'time', 'sharp', 'blurred', 'level', 'stir', 'accent', 'other', 'silk', 'dark', 'count', 'drop', 'box', 'more']);
-  if (!back || !plain || !glass) return null;
-  // First the whole screen, then a rectangle around every shape.
-  const corners = new Float32Array((MAX + 1) * 12);
+  const back = build(WALLPAPER, ['size', 'time', 'small', 'soft', 'sky', 'glow', 'silk', 'aurora', 'beams', 'dark', 'wave']);
+  // Each of these also exists with rings on the water, so that still water costs nothing.
+  const both = (text, names) => [build(text, names), build(`#define RINGS\n${text}`, [...names, 'rings', 'ringing'])];
+  const plains = both(PLAIN, ['size', 'scale', 'sharp']);
+  const copy = build(COPY, ['size', 'sharp']);
+  const glasses = both(GLASS, ['size', 'scale', 'time', 'sharp', 'blurred', 'level', 'stir', 'accent', 'other', 'silk', 'dark', 'count', 'box', 'more']);
+  if (![back, copy, ...plains, ...glasses].every(Boolean)) return null;
+  // First the whole screen, then a rectangle around every shape, then one around every ring.
+  const corners = new Float32Array((MAX + 4) * 12);
   corners.set([-1, -1, 1, -1, -1, 1, -1, 1, 1, -1, 1, 1]);
   gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
   gl.bufferData(gl.ARRAY_BUFFER, corners, gl.DYNAMIC_DRAW);
@@ -248,6 +317,10 @@ export function createLiquid(canvas) {
   let strip = 0; // how much of the next one is done
   let drawnAt = 0; // the clock when the next one was begun
   let drawn = '';
+  let twin = false; // the one that is shown has a blurred copy, for silk
+  let wave = null; // a new theme that is pouring in
+  let rings = []; // on the water
+  let flights = []; // small drops on their way from one shape to another
 
   const shapes = new Map(); // name → { now, speed, goal, drop }
   let detail = Math.min(devicePixelRatio || 1, 1.75);
@@ -256,7 +329,6 @@ export function createLiquid(canvas) {
   let stir = 0;
   let wantStir = 0;
   let calm = false;
-  let changing = false; // the colours are
   let paint = null; // the colours now
   let wantPaint = null;
   let clock = 0;
@@ -318,86 +390,180 @@ export function createLiquid(canvas) {
     level += (wantLevel - level) * ease;
     stir += (wantStir - stir) * ease;
     const drift = calm ? 1 : 1 - Math.exp(-passed / 0.35);
-    const before = paint;
-    paint = paint.map((v, i) => (Math.abs(wantPaint[i] - v) > 0.004 ? v + (wantPaint[i] - v) * drift : wantPaint[i]));
-    changing = paint.some((v, i) => v !== before[i]);
-    if (changing) moving = true;
+    paint = paint.map((v, i) => {
+      if (Math.abs(wantPaint[i] - v) <= 0.004) return wantPaint[i];
+      moving = true;
+      return v + (wantPaint[i] - v) * drift;
+    });
+    for (const r of rings) r.age += passed / 1.3;
+    rings = rings.filter((r) => r.age < 1);
+    for (const f of flights) if ((f.age += passed / 0.5) >= 1) land(f);
+    flights = flights.filter((f) => f.age < 1);
+    if (wave) wave.age += passed / 0.9;
+    if (rings.length || flights.length || wave) moving = true;
     return moving || level > 0.01 || stir > 0.01;
   }
 
-  // Draws the next part of the wallpaper. It moves slowly, so it is spread over four frames.
+  // Draws the wallpaper, or a part of it, into one of the small pictures.
+  function fill(to, share, soft, part) {
+    const w = Math.ceil((innerWidth + 2 * OVER) * share);
+    const h = Math.ceil((innerHeight + 2 * OVER) * share);
+    aim(to, w, h);
+    gl.uniform2f(back.small, w, h);
+    gl.uniform1f(back.soft, soft);
+    if (part >= 0) {
+      const from = Math.floor(h * part / 4);
+      gl.enable(gl.SCISSOR_TEST);
+      gl.scissor(0, from, w, Math.floor(h * (part + 1) / 4) - from);
+    }
+    gl.drawArrays(gl.TRIANGLES, 0, 6);
+    gl.disable(gl.SCISSOR_TEST);
+  }
+
+  function aim(to, w, h) {
+    gl.bindFramebuffer(gl.FRAMEBUFFER, to.target);
+    if (to.w !== w || to.h !== h) {
+      gl.bindTexture(gl.TEXTURE_2D, to.texture);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, to.texture, 0);
+      [to.w, to.h] = [w, h];
+    }
+    gl.viewport(0, 0, w, h);
+  }
+
+  function useWallpaper(time, ...from) {
+    gl.useProgram(back.program);
+    gl.uniform2f(back.size, innerWidth, innerHeight);
+    gl.uniform1f(back.time, time);
+    gl.uniform3fv(back.sky, new Float32Array(wantPaint.slice(0, 12)));
+    gl.uniform4fv(back.glow, new Float32Array(wantPaint.slice(12, 24)));
+    [back.silk, back.dark, back.aurora, back.beams].forEach((place, i) => gl.uniform1f(place, wantPaint[30 + i]));
+    gl.uniform4f(back.wave, ...from);
+  }
+
+  const FINE = 0.8; // the folds of silk have crisp edges, a sky has none
+  const kind = (fine) => `${innerWidth} ${innerHeight} ${fine}`;
+
+  // It moves slowly, so the next picture of it is spread over four frames.
   function drawWallpaper() {
-    const silk = paint[30];
-    const fine = silk > 0.01 ? 0.8 : 0.2; // the folds have crisp edges, the sky has none
-    const kind = `${innerWidth} ${innerHeight} ${fine}`;
-    const whole = calm || changing || drawn !== kind;
+    if (wave) { pourIn(); return; }
+    const silk = wantPaint[30] === 1;
+    const fine = silk ? FINE : 0.2;
+    const whole = calm || drawn !== kind(fine);
     if (whole) strip = 0;
     if (!strip) drawnAt = clock;
     const next = pictures[1 - shown];
-    gl.useProgram(back.program);
-    gl.uniform2f(back.size, innerWidth, innerHeight);
-    gl.uniform1f(back.time, drawnAt);
-    gl.uniform3fv(back.sky, new Float32Array(paint.slice(0, 12)));
-    gl.uniform4fv(back.glow, new Float32Array(paint.slice(12, 24)));
-    gl.uniform1f(back.silk, silk);
-    gl.uniform1f(back.dark, paint[31]);
-    for (const [to, share, soft] of silk > 0.01 ? [[next.sharp, fine, 0], [next.blurred, 0.4, 1]] : [[next.sharp, fine, 0]]) {
-      const w = Math.ceil((innerWidth + 2 * OVER) * share);
-      const h = Math.ceil((innerHeight + 2 * OVER) * share);
-      gl.bindFramebuffer(gl.FRAMEBUFFER, to.target);
-      if (to.w !== w || to.h !== h) {
-        gl.bindTexture(gl.TEXTURE_2D, to.texture);
-        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
-        gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, to.texture, 0);
-        [to.w, to.h] = [w, h];
-      }
-      gl.viewport(0, 0, w, h);
-      gl.uniform2f(back.small, w, h);
-      gl.uniform1f(back.soft, soft);
-      if (!whole) {
-        const from = Math.floor(h * strip / 4);
-        gl.enable(gl.SCISSOR_TEST);
-        gl.scissor(0, from, w, Math.floor(h * (strip + 1) / 4) - from);
-      }
-      gl.drawArrays(gl.TRIANGLES, 0, 6);
-      gl.disable(gl.SCISSOR_TEST);
-    }
+    useWallpaper(drawnAt, 0, 0, 0, 0);
+    fill(next.sharp, fine, 0, whole ? -1 : strip);
+    if (silk) fill(next.blurred, FINE / 2, 1, whole ? -1 : strip);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     strip = whole ? 0 : (strip + 1) % 4;
-    if (!strip) { shown = 1 - shown; drawn = kind; }
+    if (!strip) { shown = 1 - shown; drawn = kind(fine); twin = silk; }
+  }
+
+  // A new theme spreads over the old one, like paint in water. The old one stays in the
+  // picture, and in every frame only the ring that has become new is drawn over it.
+  function pourIn() {
+    if (!wave.before) {
+      const fine = twin || wantPaint[30] === 1 ? FINE : 0.2;
+      const old = pictures[shown];
+      const next = pictures[1 - shown];
+      gl.useProgram(copy.program);
+      gl.uniform1i(copy.sharp, 0);
+      for (const [from, to, share] of fine === FINE ? [[old.sharp, next.sharp, fine], [twin ? old.blurred : old.sharp, next.blurred, fine / 2]] : [[old.sharp, next.sharp, fine]]) {
+        aim(to, Math.ceil((innerWidth + 2 * OVER) * share), Math.ceil((innerHeight + 2 * OVER) * share));
+        gl.uniform2f(copy.size, to.w, to.h);
+        gl.bindTexture(gl.TEXTURE_2D, from.texture);
+        gl.drawArrays(gl.TRIANGLES, 0, 6);
+      }
+      shown = 1 - shown;
+      strip = 0;
+      twin = fine === FINE;
+      drawn = kind(fine);
+      wave.reach = Math.hypot(Math.max(wave.x, innerWidth - wave.x) + OVER, Math.max(wave.y, innerHeight - wave.y) + OVER) * 1.1 + RING;
+      wave.at = clock;
+    }
+    const far = 24 + wave.reach * (1 - (1 - Math.min(wave.age, 1)) ** 1.7);
+    useWallpaper(wave.at, wave.x, wave.y, far, wave.before ?? 0);
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+    fill(pictures[shown].sharp, twin ? FINE : 0.2, 0, -1);
+    if (twin) fill(pictures[shown].blurred, FINE / 2, 1, -1);
+    gl.disable(gl.BLEND);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    wave.before = far;
+    if (wave.age >= 1) wave = null;
+  }
+
+  // A small drop has arrived: what it fell into gives way.
+  function land(f) {
+    api.tap(f.to);
+    api.ripple(f.to, 0.6);
   }
 
   function draw() {
     drawWallpaper();
-    const box = new Float32Array(MAX * 4);
-    const more = new Float32Array(MAX * 4);
-    let count = 0;
-    let drop = -1;
+    const all = [];
+    const cover = (place, area) => {
+      const [l, r] = [area[0], area[2]].map((v) => v / innerWidth * 2 - 1);
+      const [t, b] = [area[1], area[3]].map((v) => 1 - v / innerHeight * 2);
+      corners.set([l, b, r, b, l, t, l, t, r, b, r, t], place * 12);
+    };
+    const touch = (a, b) => a[0] < b[2] && a[2] > b[0] && a[1] < b[3] && a[3] > b[1];
+    const add = (x, y, w, h, corner, { drop = 0, wobble = 0, coloured = drop } = {}) => {
+      if (w < 0.5 || h < 0.5 || all.length === MAX) return;
+      const pad = PAD + (drop ? 12 + wobble : 0);
+      const area = [x - w - pad, y - h - pad, x + w + pad, y + h + pad + 10];
+      cover(all.length + 1, area);
+      all.push({ area, box: [x, y, w, h], more: [corner, drop, wobble, coloured] });
+    };
     for (const s of shapes.values()) {
       const grow = s.drop ? 1 + level * 0.16 : 1;
-      const [x, y, w, h] = [s.now[0], s.now[1], s.now[2] * grow, s.now[3] * grow];
-      if (w < 0.5 || h < 0.5) continue;
-      if (s.drop) drop = count;
-      box.set([x, y, w, h], count * 4);
-      more.set([s.now[4], s.drop ? 1 : 0, calm ? 0 : s.wobble, 0], count * 4);
-      const pad = PAD + (s.drop ? 12 + s.wobble : 0);
-      const l = (x - w - pad) / innerWidth * 2 - 1;
-      const r = (x + w + pad) / innerWidth * 2 - 1;
-      const t = 1 - (y - h - pad) / innerHeight * 2;
-      const b = 1 - (y + h + pad + 10) / innerHeight * 2;
-      count++;
-      corners.set([l, b, r, b, l, t, l, t, r, b, r, t], count * 12);
+      add(s.now[0], s.now[1], s.now[2] * grow, s.now[3] * grow, s.now[4], { drop: Number(s.drop), wobble: calm ? 0 : s.wobble });
+      if (!s.drop || calm || stir < 0.02) continue;
+      // While it thinks, three small drops leave the big one and circle around it.
+      // Below they stay close, because its name is written there.
+      const r = Math.min(s.now[2], s.now[3]);
+      for (let i = 0; i < 3; i++) {
+        const turn = clock * 1.5 + i * 2.094;
+        const far = r * (0.5 + 0.8 * stir) + Math.sin(clock * 2.3 + i * 2) * r * 0.1;
+        const down = Math.sin(turn);
+        const own = r * (0.13 + 0.035 * i) * stir;
+        add(s.now[0] + Math.cos(turn) * far, s.now[1] + down * far * (down > 0 ? 0.76 : 1), own, own, own, { coloured: 1 });
+      }
     }
+    for (const f of flights) {
+      const from = shapes.get(f.from)?.now;
+      const to = shapes.get(f.to)?.now;
+      if (!from || !to) continue;
+      const p = f.age * f.age * (3 - 2 * f.age);
+      const own = 13 * Math.min(1, Math.sin(Math.PI * Math.min(f.age * 1.1 + 0.08, 1)) * 1.6);
+      const x = from[0] + (to[0] - from[0]) * p + Math.sin(Math.PI * p) * f.side;
+      add(x, from[1] + (to[1] - from[1]) * p, own * 0.88, own * 1.14, own * 0.88, { coloured: 1 });
+    }
+    const waters = rings.map((r, i) => {
+      const far = 12 + 420 * (1 - (1 - r.age) ** 1.8);
+      const area = [r.x - far - 50, r.y - far - 50, r.x + far + 50, r.y + far + 50];
+      cover(MAX + 1 + i, area);
+      return { area, ring: [r.x, r.y, far, r.strong * (1 - r.age) ** 1.6] };
+    });
     gl.bufferSubData(gl.ARRAY_BUFFER, 0, corners);
     const { sharp, blurred } = pictures[shown];
     gl.activeTexture(gl.TEXTURE1);
-    gl.bindTexture(gl.TEXTURE_2D, (paint[30] > 0.01 ? blurred : sharp).texture);
+    gl.bindTexture(gl.TEXTURE_2D, (twin ? blurred : sharp).texture);
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, sharp.texture);
     gl.viewport(0, 0, canvas.width, canvas.height);
     gl.enable(gl.DEPTH_TEST);
     gl.clear(gl.DEPTH_BUFFER_BIT);
-    if (count) {
+    // What is not touched by a ring uses the program that knows nothing of rings.
+    const setRings = (program, some) => {
+      gl.uniform1i(program.ringing, some.length);
+      gl.uniform4fv(program.rings, new Float32Array(some.flatMap((o) => o.ring)));
+    };
+    glasses.forEach((glass, wet) => {
+      const mine = all.map((o, i) => ({ ...o, i, wet: waters.filter((w) => touch(w.area, o.area)) })).filter((o) => Number(o.wet.length > 0) === wet);
+      if (!mine.length) return;
       gl.useProgram(glass.program);
       gl.uniform2f(glass.size, innerWidth, innerHeight);
       gl.uniform1f(glass.scale, detail);
@@ -410,23 +576,33 @@ export function createLiquid(canvas) {
       gl.uniform3fv(glass.other, new Float32Array(paint.slice(27, 30)));
       gl.uniform1f(glass.silk, paint[30]);
       gl.uniform1f(glass.dark, paint[31]);
-      gl.uniform1i(glass.count, count);
-      gl.uniform1i(glass.drop, drop);
-      gl.uniform4fv(glass.box, box);
-      gl.uniform4fv(glass.more, more);
-      gl.drawArrays(gl.TRIANGLES, 6, count * 6);
+      for (const o of mine) { // every shape is worked out with its neighbours only
+        const near = all.filter((other) => touch(other.area, o.area));
+        gl.uniform1i(glass.count, near.length);
+        gl.uniform4fv(glass.box, new Float32Array(near.flatMap((n) => n.box)));
+        gl.uniform4fv(glass.more, new Float32Array(near.flatMap((n) => n.more)));
+        if (wet) setRings(glass, o.wet);
+        gl.drawArrays(gl.TRIANGLES, 6 + o.i * 6, 6);
+      }
+    });
+    for (const wet of waters.length ? [1, 0] : [0]) {
+      const plain = plains[wet];
+      gl.useProgram(plain.program);
+      gl.uniform2f(plain.size, innerWidth, innerHeight);
+      gl.uniform1f(plain.scale, detail);
+      gl.uniform1i(plain.sharp, 0);
+      if (!wet) { gl.drawArrays(gl.TRIANGLES, 0, 6); continue; }
+      waters.forEach((w, i) => {
+        setRings(plain, waters.filter((other) => touch(other.area, w.area)));
+        gl.drawArrays(gl.TRIANGLES, (MAX + 1 + i) * 6, 6);
+      });
     }
-    gl.useProgram(plain.program);
-    gl.uniform2f(plain.size, innerWidth, innerHeight);
-    gl.uniform1f(plain.scale, detail);
-    gl.uniform1i(plain.sharp, 0);
-    gl.drawArrays(gl.TRIANGLES, 0, 6);
     gl.disable(gl.DEPTH_TEST);
   }
 
   function run(now) {
-    frame = 0;
-    if (document.hidden || !paint) return;
+    // Until the end "frame" stays set, so that nothing in between starts a second loop.
+    if (document.hidden || !paint) { frame = 0; return; }
     const since = now - last;
     // The drop moves all the time. After half a minute without a touch it is drawn less often,
     // for the battery.
@@ -442,7 +618,7 @@ export function createLiquid(canvas) {
     look();
     if (step(passed)) awake = now + 250;
     draw();
-    if (!calm || now < awake) frame = requestAnimationFrame(run);
+    frame = !calm || now < awake ? requestAnimationFrame(run) : 0;
   }
 
   function wake() {
@@ -455,13 +631,35 @@ export function createLiquid(canvas) {
   document.addEventListener('visibilitychange', wake);
   canvas.addEventListener('webglcontextlost', () => document.documentElement.classList.add('plain'));
 
-  return {
+  const api = {
     wake,
     fit,
     setLevel(v) { wantLevel = Math.min(1, Math.max(0, v)); wake(); },
     setStir(on) { wantStir = on ? 1 : 0; wake(); },
-    setCalm(on) { calm = on; wake(); },
-    setTheme(t) { wantPaint = [...t.sky.flatMap(rgb), ...t.glow.flatMap(([c, a]) => [...rgb(c), a]), ...rgb(t.accent), ...rgb(t.other), Number(Boolean(t.silk)), Number(Boolean(t.dark))]; paint ??= [...wantPaint]; wake(); },
+    setCalm(on) { calm = on; if (on) { wave = null; rings = []; flights = []; drawn = ''; } wake(); },
+    // from: the point it pours out of.
+    setTheme(t, from) {
+      const next = [...t.sky.flatMap(rgb), ...t.glow.flatMap(([c, a]) => [...rgb(c), a]), ...rgb(t.accent), ...rgb(t.other), ...[t.silk, t.dark, t.aurora, t.beams].map((on) => Number(Boolean(on)))];
+      if (wantPaint?.every((v, i) => v === next[i])) return;
+      wantPaint = next;
+      wave = from && paint && !calm ? { x: from[0], y: from[1], age: 0 } : null;
+      if (!wave) drawn = '';
+      paint ??= [...next];
+      wake();
+    },
+    // A ring on the water, around a point or a shape.
+    ripple(where, strong = 1) {
+      const [x, y] = typeof where === 'string' ? shapes.get(where)?.now ?? [] : where;
+      if (calm || x === undefined) return;
+      rings = [...rings.slice(-2), { x, y, strong, age: 0 }];
+      wake();
+    },
+    // A small drop flies from one shape to another.
+    fly(from, to, side = 0) {
+      if (calm || !shapes.has(from) || !shapes.has(to)) return;
+      flights = [...flights.slice(-1), { from, to, side, age: 0 }];
+      wake();
+    },
     // A tap: the glass gives way like jelly.
     tap(name) {
       const s = shapes.get(name);
@@ -478,4 +676,5 @@ export function createLiquid(canvas) {
       wake();
     },
   };
+  return api;
 }

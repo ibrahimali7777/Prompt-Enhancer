@@ -31,18 +31,19 @@ const wake = () => liquid?.wake();
 
 const sky = (t) => t.silk ? `linear-gradient(150deg, ${t.sky[0]}, ${t.sky[1]} 45%, ${t.sky[2]} 80%, ${t.sky[3]})` : `linear-gradient(${t.sky[0]}, ${t.sky[1]} 18%, ${t.sky[2]} 42%, ${t.sky[3]} 92%)`;
 
-function setTheme(name) {
+function setTheme(name, from) {
   theme = name;
   store.set('theme', name);
   const t = THEMES[name];
   root.style.setProperty('--accent', t.accent);
   root.style.setProperty('--ink', t.text);
   root.style.setProperty('--soft', t.soft);
+  root.style.setProperty('--on', t.on ?? '#ffffff');
   root.classList.toggle('dark', Boolean(t.dark));
   root.style.setProperty('--sky', sky(t));
   document.querySelector('meta[name=theme-color]').content = t.sky[0];
   for (const b of document.querySelectorAll('.theme')) b.setAttribute('aria-checked', b.dataset.theme === name);
-  liquid?.setTheme(t);
+  liquid?.setTheme(t, from);
   native?.dark?.(Boolean(t.dark)); // the phone's clock and buttons
 }
 
@@ -63,12 +64,17 @@ for (const place of document.querySelectorAll('.themes')) {
     b.setAttribute('role', 'radio');
     const swatch = document.createElement('i');
     const light = ([c, strong], at) => `radial-gradient(circle at ${at}, ${c}${Math.round(strong * 255).toString(16).padStart(2, '0')}, transparent 60%)`;
-    swatch.style.background = `${light(t.glow[0], '90% 10%')}, ${light(t.glow[1], '0 50%')}, ${sky(t)}`;
+    const places = t.aurora ? ['70% 45%', '10% 25%', '100% 0'] : ['90% 10%', '0 50%', '100% 100%'];
+    swatch.style.background = [...t.glow.map((g, i) => light(g, places[i])), sky(t)].join(', ');
     const drop = document.createElement('u');
     drop.style.background = `linear-gradient(150deg, ${t.accent} 30%, ${t.other})`;
     swatch.append(drop);
     b.append(swatch, t.name);
-    b.onclick = () => setTheme(name);
+    b.onclick = () => { // the new colours pour out of the little drop that was tapped
+      const r = drop.getBoundingClientRect();
+      setTheme(name, [r.left + r.width / 2, r.top + r.height / 2]);
+      b.scrollIntoView({ block: 'nearest', inline: 'center', behavior: root.classList.contains('calm') ? 'auto' : 'smooth' });
+    };
     place.append(b);
   }
 }
@@ -91,8 +97,10 @@ function say(text, ms) {
 }
 
 const bars = [...document.querySelectorAll('.waves i')];
-function hear(level) {
+let nextRing = 0;
+function hear(level) { // a loud voice makes rings around the drop
   liquid?.setLevel(level);
+  if (level > 0.3 && performance.now() > nextRing) { nextRing = performance.now() + 380; liquid?.ripple('drop', 0.4 + level * 0.6); }
   bars.forEach((bar, i) => bar.style.setProperty('--v', String(Math.min(1, 0.18 + level * [0.7, 1.2, 1, 0.6][i] * (0.75 + Math.random() * 0.5)))));
 }
 
@@ -118,6 +126,7 @@ document.addEventListener('pointerdown', (e) => {
   const button = e.target.closest('button');
   const glass = button?.dataset.glass ?? button?.querySelector('[data-glass]')?.dataset.glass;
   if (glass) liquid?.tap(glass);
+  else if (!e.target.closest('button, a, input, textarea, label, #prompt, #sheet, [data-glass]')) liquid?.ripple([e.clientX, e.clientY]);
 });
 document.addEventListener('click', (e) => {
   const button = e.target.closest('button');
@@ -168,8 +177,13 @@ function pour(prompt, heard) {
 function setTarget(name) {
   target = name;
   store.set('target', name);
+  const before = $('targets').querySelector('[aria-checked=true]');
   for (const b of $('targets').children) b.setAttribute('aria-checked', b.dataset.target === name);
-  $('targets').querySelector('[aria-checked=true]')?.scrollIntoView({ block: 'nearest', inline: 'center', behavior: root.classList.contains('calm') ? 'auto' : 'smooth' });
+  const now = $('targets').querySelector('[aria-checked=true]');
+  if (before && before !== now && now.offsetWidth && !root.classList.contains('calm')) { // its pill glides over
+    now.animate({ transform: [`translateX(${before.offsetLeft - now.offsetLeft}px) scaleX(${before.offsetWidth / now.offsetWidth})`, 'none'] }, { duration: 460, easing: 'cubic-bezier(.3, 1.25, .4, 1)', pseudoElement: '::before' });
+  }
+  now?.scrollIntoView({ block: 'nearest', inline: 'center', behavior: root.classList.contains('calm') ? 'auto' : 'smooth' });
 }
 
 async function work(input) {
@@ -177,6 +191,7 @@ async function work(input) {
   const mine = ++job;
   const current = $('prompt').textContent.trim();
   show('thinking');
+  if (input.text) liquid?.fly('tray', 'drop'); // the drop takes the words in
   say('Thinking');
   try {
     const answer = await enhance({ ...input, style, target, current }, key);
@@ -189,6 +204,7 @@ async function work(input) {
       remember(answer.prompt);
       navigator.vibrate?.(12);
       show('ready');
+      liquid?.ripple('drop');
     } else if (answer.action === 'send') { show('ready'); send(true); } else if (answer.action === 'cancel') discard();
     else { show(current ? 'ready' : 'idle'); say('I did not catch that', 2600); }
   } catch (err) {
@@ -232,7 +248,8 @@ function send(spoken) {
   if (editable) { native.replace(prompt); return; }
   const go = handOver(target, prompt);
   copy(prompt).then((copied) => say(go.filled ? 'Opening' : copied ? 'Copied. Paste it there' : 'Copy it first', 3200));
-  if (native?.open) { native.open(go.url); return; }
+  liquid?.fly('drop', 'island', 46);
+  if (native?.open) { setTimeout(() => native.open(go.url), liquid && !root.classList.contains('calm') ? 420 : 0); return; }
   if (spoken) { location.href = go.url; return; } // browsers only open new tabs after a tap
   const link = Object.assign(document.createElement('a'), { href: go.url, target: '_blank', rel: 'noopener' });
   link.click();
@@ -353,6 +370,7 @@ function openSheet(page) {
   $('veil').hidden = $('sheet').hidden = false;
   const place = $('sheet').getBoundingClientRect();
   $('sheet').style.setProperty('--from', `${start.left + start.width / 2 - place.left}px ${start.top + start.height / 2 - place.top}px`);
+  if (page === 'settings') $('sheet').querySelector('.theme[aria-checked=true]').scrollIntoView({ block: 'nearest', inline: 'center' });
   $('close').focus({ preventScroll: true, focusVisible: false });
   wake();
 }
@@ -440,6 +458,7 @@ function goTo(n) {
   for (const i of [1, 2, 3]) $(`step-${i}`).hidden = i !== n;
   $('next').textContent = ['Start', 'This one', 'Connect'][n - 1];
   $('later').hidden = n !== 3;
+  if (n > 1) liquid?.tap('drop');
   wake();
 }
 
@@ -452,6 +471,7 @@ function welcome() {
   if (!root.classList.contains('calm')) {
     const r = $('island').getBoundingClientRect();
     liquid?.put('drop', r.left + r.width / 2, r.top + r.height / 2, 14, 14, [0, 900]);
+    setTimeout(() => liquid?.ripple('drop'), 380);
   }
   let clear = false;
   demoTimer = setInterval(() => {
@@ -489,6 +509,14 @@ $('later').onclick = enter;
 $('welcome').querySelector('.key-form').onsubmit = (e) => { e.preventDefault(); $('next').click(); };
 
 // ---------- Keyboard, installing, starting ----------
+
+for (const h of document.querySelectorAll('h1')) { // the words of a title rise one after the other
+  h.replaceChildren(...h.textContent.split(' ').flatMap((word, i) => {
+    const span = Object.assign(document.createElement('span'), { textContent: word });
+    span.style.setProperty('--i', i);
+    return i ? [' ', span] : [span];
+  }));
+}
 
 function fitScreen() {
   const v = window.visualViewport;
