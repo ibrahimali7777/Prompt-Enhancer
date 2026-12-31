@@ -53,6 +53,8 @@ jobs:
           done
           ls -l /dev/kvm; adb devices; tail -60 emulator.log; exit 1
       - run: node android/test.mjs got/Dewdrop-test.apk shots
+      - if: ${{ failure() }}
+        run: pgrep -af 'avd phone' | cut -c1-80; tail -80 emulator.log; sudo dmesg | tail -15
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
         with: { name: shots-android, path: shots }
