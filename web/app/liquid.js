@@ -4,7 +4,8 @@
 // Because the wallpaper is drawn here too, this works on iPhones, where web pages cannot
 // bend what is behind them.
 
-const MAX = 14;
+const MAX = 14;      // shapes
+const COLOURED = 6;  // of them, at most: the drop, three around it, two that fly
 
 // Drawing it costs little, so that it runs smoothly on phones: the wallpaper is drawn small,
 // a strip per frame, into a picture that everything else only looks up. The glass is worked
@@ -13,6 +14,10 @@ const PAD = 52;   // how far around a shape its shadow reaches
 const OVER = 64;  // how much wallpaper there is beyond the screen, for glass near the side
 
 const RING = 90;  // how wide the edge of a new theme is while it pours in
+
+// Writes a line once for every number instead of a loop. Some graphics drivers crash when a
+// loop that is left early looks things up in a list; and this is faster as well.
+const each = (n, line) => Array.from({ length: n }, (_, i) => line.replaceAll('#', i)).join('\n');
 
 const HEAD = `
 precision highp float;
@@ -50,6 +55,13 @@ vec3 folds(vec2 at, float soft) {
   return c * mix(vec3(1.), mix(sky[0] * .5 + .5, vec3(.66), dark), smoothstep(.45, 1., f) * (1. - soft * .5));
 }
 
+vec3 curtain(vec2 q, float t, float n, vec4 light) {
+  float foot = .30 + .12 * n + .075 * sin(q.x * 3.4 + n * 2.1 + t * 2.) + .035 * sin(q.x * 7.3 - n * 1.7 - t * 3.);
+  float high = foot - q.y;
+  float ray = .60 + .40 * sin(q.x * 23. + n * 4. + 3. * sin(q.x * 5. + t * 2.) + t * 4.);
+  return light.rgb * light.a * smoothstep(-.05, .03, high) * exp(-max(high, 0.) * (6.5 - n)) * ray;
+}
+
 // A pale sky with three soft lights that drift slowly.
 vec3 air(vec2 at) {
   vec2 q = at / size;
@@ -64,13 +76,7 @@ vec3 air(vec2 at) {
   vec2 d = (q - vec2(.92 + .12 * sin(t * .8 + 2.), .82 + .05 * cos(t * 1.2))) * wide;
   if (aurora > .5) {
     // Three curtains of light: crisp below, fading upwards, with rays that wander.
-    for (int i = 0; i < 3; i++) {
-      float n = float(i);
-      float foot = .30 + .12 * n + .075 * sin(q.x * 3.4 + n * 2.1 + t * 2.) + .035 * sin(q.x * 7.3 - n * 1.7 - t * 3.);
-      float high = foot - q.y;
-      float ray = .60 + .40 * sin(q.x * 23. + n * 4. + 3. * sin(q.x * 5. + t * 2.) + t * 4.);
-      c += glow[i].rgb * glow[i].a * smoothstep(-.05, .03, high) * exp(-max(high, 0.) * (6.5 - n)) * ray;
-    }
+    ${each(3, 'c += curtain(q, t, #., glow[#]);')}
     return c;
   }
   if (beams > .5) {
@@ -111,17 +117,18 @@ vec2 here() { return vec2(gl_FragCoord.x, size.y * scale - gl_FragCoord.y) / sca
 // Rings on the water: which way they push what is seen through them, and their light.
 uniform vec4 rings[3];  // middle, how far, how strong
 uniform int ringing;    // how many there are
+vec3 ring(vec2 at, vec4 r) {
+  vec2 q = at - r.xy;
+  float far = max(length(q), 1.);
+  float e = (far - r.z) / 20.;
+  float high = exp(-e * e) * r.w;
+  vec2 push = q / far * e * high;
+  return vec3(push * 34., dot(push, vec2(-.080, -.138)) + high * .035);
+}
 vec3 ripple(vec2 at) {
-  vec3 sum = vec3(0.);
-  for (int i = 0; i < 3; i++) {
-    if (i >= ringing) break;
-    vec2 q = at - rings[i].xy;
-    float far = max(length(q), 1.);
-    float e = (far - rings[i].z) / 20.;
-    float high = exp(-e * e) * rings[i].w;
-    vec2 push = q / far * e * high;
-    sum += vec3(push * 34., dot(push, vec2(-.080, -.138)) + high * .035);
-  }
+  vec3 sum = ring(at, rings[0]);
+  if (ringing > 1) sum += ring(at, rings[1]);
+  if (ringing > 2) sum += ring(at, rings[2]);
   return sum;
 }
 #else
@@ -204,6 +211,26 @@ vec3 all(vec2 at) {
   return d;
 }
 
+// A ball of coloured water: it gathers the light at the side it leaves.
+vec3 water(vec3 g, vec2 at, vec4 b, float in_) {
+  if (in_ <= 0.) return g;
+  vec2 sun = vec2(-.5025, -.8643);
+  vec2 q = (at - b.xy) / b.zw;
+  float far = min(dot(q, q), 1.);
+  float up = dot(q, sun); // 1 where the light comes in
+  float swirl = up + .22 * sin(q.x * 2.6 + time * .7) + .16 * sin(q.y * 3.1 - time * .5);
+  vec3 w = mix(other, accent, smoothstep(-.75, .55, swirl));
+  w = mix(w, w * w * .9, .42 * smoothstep(.1, 1., up)); // deeper where the light comes in
+  w += vec3(.95) * pow(max(-up, 0.), 3.) * smoothstep(1., .5, far) * .42;
+  w = mix(w, vec3(1.), .20 * pow(far, 7.));
+  vec2 s = q - sun * .62;
+  s = vec2(dot(s, vec2(-sun.y, sun.x)), dot(s, sun)); // a window's bent reflection
+  s.y += s.x * s.x * .55;
+  w += .75 * smoothstep(1., .2, length(s / vec2(.32, .12)));
+  return mix(g, min(w, 1.), in_);
+}
+float bead(vec2 at, vec4 b) { return smoothstep(1.5, -1.5, (length((at - b.xy) / b.zw) - 1.) * b.z); }
+
 void main() {
   vec2 at = here();
   vec3 edge = all(at);
@@ -243,28 +270,9 @@ void main() {
       g -= .055 * (1. - dark) * exp(-pow(deep - 3.2, 2.) / 5.) * (1. - .7 * max(facing, 0.));
     }
 
-    for (int i = 0; i < ${MAX}; i++) {
-      if (i >= count) break;
-      if (more[i].w < .5) continue;
-      vec2 off = abs(at - box[i].xy) - box[i].zw;
-      if (max(off.x, off.y) > 24.) continue;
-      // A ball of coloured water: it gathers the light at the side it leaves.
-      float in_ = smoothstep(3., -3., shape(at, box[i], more[i]).x);
-      if (in_ <= 0.) continue;
-      vec2 q = (at - box[i].xy) / box[i].zw;
-      float far = min(dot(q, q), 1.);
-      float up = dot(q, sun); // 1 where the light comes in
-      float swirl = up + .22 * sin(q.x * 2.6 + time * .7) + .16 * sin(q.y * 3.1 - time * .5);
-      vec3 w = mix(other, accent, smoothstep(-.75, .55, swirl));
-      w = mix(w, w * w * .9, .42 * smoothstep(.1, 1., up)); // deeper where the light comes in
-      w += vec3(.95) * pow(max(-up, 0.), 3.) * smoothstep(1., .5, far) * .42;
-      w = mix(w, vec3(1.), .20 * pow(far, 7.));
-      vec2 s = q - sun * .62;
-      s = vec2(dot(s, vec2(-sun.y, sun.x)), dot(s, sun)); // a window's bent reflection
-      s.y += s.x * s.x * .55;
-      w += .75 * smoothstep(1., .2, length(s / vec2(.32, .12)));
-      g = mix(g, min(w, 1.), in_);
-    }
+    // The coloured ones are first in the list, and the big drop is the very first.
+    if (more[0].y > .5) g = water(g, at, box[0], smoothstep(3., -3., shape(at, box[0], more[0]).x));
+    ${each(COLOURED, 'if (count > # && more[#].w > .5 && more[#].y < .5) g = water(g, at, box[#], bead(at, box[#]));')}
     c = mix(c, g, smoothstep(.6, -.6, d * min(scale, 1.5)));
   }
   gl_FragColor = paint(c);
@@ -577,7 +585,7 @@ export function createLiquid(canvas) {
       gl.uniform1f(glass.silk, paint[30]);
       gl.uniform1f(glass.dark, paint[31]);
       for (const o of mine) { // every shape is worked out with its neighbours only
-        const near = all.filter((other) => touch(other.area, o.area));
+        const near = all.filter((other) => touch(other.area, o.area)).sort((a, b) => b.more[1] - a.more[1] || b.more[3] - a.more[3]);
         gl.uniform1i(glass.count, near.length);
         gl.uniform4fv(glass.box, new Float32Array(near.flatMap((n) => n.box)));
         gl.uniform4fv(glass.more, new Float32Array(near.flatMap((n) => n.more)));
