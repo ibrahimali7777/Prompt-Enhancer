@@ -30,6 +30,7 @@ jobs:
           NODE_PATH=$(npm root -g) node --test web/test/rules.test.mjs web/test/app.test.mjs web/test/site.test.mjs
   phone:
     needs: build
+    strategy: { fail-fast: false, matrix: { phone: [1, 2, 3] } }
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -57,4 +58,4 @@ jobs:
         run: pgrep -af 'avd phone' | cut -c1-80; tail -80 emulator.log; sudo dmesg | tail -15
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
-        with: { name: shots-android, path: shots }
+        with: { name: 'shots-android-${{ matrix.phone }}', path: shots }

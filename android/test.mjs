@@ -74,6 +74,22 @@ for (let i = 0; i < 10; i++) { // the emulator draws slowly
   if (sheet.gone) break;
 }
 check('back closes the open page, not the app', sheet.gone && front() === APP, `${JSON.stringify(sheet)}, in front: ${front()}, keyboard: ${/mInputShown=\w+/.exec(adb('shell', 'dumpsys', 'input_method'))?.[0]}`);
+// Everything that moves, on a real Android graphics system: many fresh starts, every theme.
+for (let i = 0; i < 6; i++) {
+  adb('shell', 'am', 'force-stop', APP);
+  adb('shell', 'am', 'start', '-W', '-n', `${APP}/app.dewdrop.Main`);
+  await ask(`document.querySelector('#say').textContent`);
+  await wait(1500);
+}
+const themes = await ask(`(async () => {
+  const wait = (ms) => new Promise((go) => setTimeout(go, ms));
+  const all = [...document.querySelectorAll('#sheet .theme')];
+  for (const b of all) { b.click(); await wait(350); }
+  return all.length;
+})()`);
+await wait(2500);
+shot('android-5-last-theme');
+check('it starts again and again, and pours through every theme', themes === 16 && front() === APP && await ask(`!document.documentElement.classList.contains('plain')`), `${themes} themes`);
 const crashes = adb('logcat', '-d', '-b', 'crash').trim();
 check('no crash', !crashes.includes(APP), crashes.slice(0, 1500) || 'none');
 process.exit(failed ? 1 : 0);
