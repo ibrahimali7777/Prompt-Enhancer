@@ -1,5 +1,5 @@
 @font-face { font-family: "Dewdrop Inter"; src: url(app/fonts/inter-latin-opsz-normal.woff2) format("woff2"); font-weight: 100 900; font-display: block; }
-:root { --ink: #0e1218; --soft: #4a5a66; --accent: #2f62d8; --sky: linear-gradient(#86a8ba, #eef3f5 45%, #fff); }
+:root { --ink: #fff; --soft: #c6c4da; --accent: #a79dff; --sky: linear-gradient(#070713, #191734); }
 * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
 html, body { height: 100%; }
 body { background: var(--sky); color: var(--ink); font: 400 17px/1.45 "Dewdrop Inter", -apple-system, system-ui, sans-serif; -webkit-font-smoothing: antialiased; }

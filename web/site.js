@@ -16,7 +16,7 @@ if (!liquid) root.classList.add('plain');
 liquid?.setCalm(matchMedia('(prefers-reduced-motion: reduce)').matches);
 
 const names = Object.keys(THEMES);
-let now = 0;
+let now = names.indexOf('dusk');
 function paint() {
   const t = THEMES[names[now]];
   liquid?.setTheme(t);

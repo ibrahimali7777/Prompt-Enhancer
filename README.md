@@ -3,12 +3,21 @@
 Say it roughly, in any language. Dewdrop writes the clear prompt, gives it to the AI you
 choose, asks "Is this okay?", and sends it only when you say yes.
 
+<img src="docs/banner.jpg" alt="The glass island asking: Is this okay? It is in ChatGPT" width="820">
+
+| | |
+|---|---|
+| <img src="docs/listening.jpg" alt="The island listening"> | <img src="docs/home.jpg" alt="The island's Home page"> |
+
 | | How | Where it is |
 |---|---|---|
 | **Windows** | Inside a copy of the Dynamic Island. Say "Hey Dewdrop", or press **Alt+Shift+Space** | `windows/` |
 | **Android** | An APK. Also in the menu when you select text in any app | `android/`, showing `web/app/` |
 | **iPhone** | A web app: Safari, Share, **Add to Home Screen** | `web/app/` |
 | **Website** | [rslimited.me/dewdrop](https://rslimited.me/dewdrop/) | `web/` |
+
+The waves are our own drawing: the app's **Dusk** theme, and a [4K wallpaper](docs/wallpaper.jpg)
+for your desktop. `web/test/pictures.mjs` draws all of these pictures.
 
 [PLAN.md](PLAN.md) has the name, look, themes and movement.
 
