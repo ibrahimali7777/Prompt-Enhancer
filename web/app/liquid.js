@@ -6,22 +6,28 @@
 
 const MAX = 10;
 
-const VERTEX = 'attribute vec2 p; void main() { gl_Position = vec4(p, 0., 1.); }';
-const FRAGMENT = `
+// Drawing it costs little, so that it runs smoothly on phones: the wallpaper is drawn small,
+// a strip per frame, into a picture that everything else only looks up. The glass is worked
+// out only in and around the glass shapes, and nowhere else.
+const PAD = 52;   // how far around a shape its shadow reaches
+const OVER = 64;  // how much wallpaper there is beyond the screen, for glass near the side
+
+const HEAD = `
 precision highp float;
 uniform vec2 size;      // of the screen, in page pixels
 uniform float scale;    // real pixels per page pixel
 uniform float time;
-uniform float level;    // how loud the voice is
-uniform float stir;     // thinking
+`;
+
+const FULL = 'attribute vec2 p; void main() { gl_Position = vec4(p, 0., 1.); }';
+
+const WALLPAPER = `${HEAD}
+uniform vec2 small;     // of the picture
+uniform float soft;     // blurred, as seen through thick glass
 uniform vec3 sky[4];    // top to bottom
 uniform vec4 glow[3];   // soft lights: colour and strength
-uniform vec3 accent;
-uniform vec3 other;
 uniform float silk;     // folds instead of a sky
 uniform float dark;
-uniform vec4 box[${MAX}];   // middle, half size
-uniform vec4 more[${MAX}];  // corner, is the drop, how much it wobbles, 0
 
 // Folded silk: every fold has one crisp lit edge and falls away softly. "soft" blurs it.
 vec3 folds(vec2 at, float soft) {
@@ -57,20 +63,54 @@ vec3 air(vec2 at) {
   return c;
 }
 
-vec3 wallpaper(vec2 at, float soft) {
-  if (silk < .01) return air(at);
-  if (silk > .99) return folds(at, soft);
-  return mix(air(at), folds(at, soft), silk);
-}
+void main() {
+  vec2 at = gl_FragCoord.xy / small * (size + ${2 * OVER}.) - ${OVER}.;
+  vec3 c = silk < .01 ? air(at) : silk > .99 ? folds(at, soft) : mix(air(at), folds(at, soft), silk);
+  gl_FragColor = vec4(c, 1.);
+}`;
 
-float shape(vec2 at, vec4 b, vec4 m) {
-  if (b.z < .5 || b.w < .5) return 1e4;
+const LOOK = `
+uniform sampler2D sharp;
+vec2 spot(vec2 at) { return (at + ${OVER}.) / (size + ${2 * OVER}.); }
+vec2 here() { return vec2(gl_FragCoord.x, size.y * scale - gl_FragCoord.y) / scale; }
+// A trace of grain, so wide soft colours show no steps.
+vec4 paint(vec3 c) { return vec4(c + (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - .5) / 160., 1.); }
+`;
+
+const PLAIN = `${HEAD}${LOOK}
+void main() { gl_FragColor = paint(texture2D(sharp, spot(here())).rgb); }`;
+
+const GLASS = `${HEAD}${LOOK}
+uniform sampler2D blurred;
+uniform float level;    // how loud the voice is
+uniform float stir;     // thinking
+uniform vec3 accent;
+uniform vec3 other;
+uniform float silk;
+uniform float dark;
+uniform int count;
+uniform int drop;           // which shape is the drop
+uniform vec4 box[${MAX}];   // middle, half size
+uniform vec4 more[${MAX}];  // corner, is the drop, how much it wobbles, 0
+
+// How far a point is from the edge of a shape (inside is less than 0), and which way is out.
+vec3 shape(vec2 at, vec4 b, vec4 m) {
   vec2 q = at - b.xy;
   if (m.y > .5) {
     float a = atan(q.y, q.x);
+    float r = min(b.z, b.w);
+    float high = 1.2 + level * 9. + stir * 4. + m.z;
     float wave = sin(a * 3. + time * 3.1) * .6 + sin(a * 5. - time * 4.3) * .4;
-    return length(q / b.zw) * min(b.z, b.w) - min(b.z, b.w) - wave * (1.2 + level * 9. + stir * 4. + m.z);
+    float turn = cos(a * 3. + time * 3.1) * 1.8 + cos(a * 5. - time * 4.3) * 2.;
+    float far = max(length(q), .001);
+    vec2 out_ = q / far;
+    vec2 n = out_ - vec2(-out_.y, out_.x) * turn * high / max(far, r * .5);
+    return vec3(length(q / b.zw) * r - r - wave * high, normalize(n));
   }
+  vec2 side = vec2(q.x < 0. ? -1. : 1., q.y < 0. ? -1. : 1.);
+  vec2 rim = abs(q) - b.zw;
+  // Too far away to matter exactly.
+  if (max(rim.x, rim.y) > ${PAD + 12}.) return vec3(length(max(rim, 0.)), side * .7071);
   // Apple's corner, a squircle: it starts 1.6 times further away than a circle would (60%
   // smoothing in Figma), so there is no spot where a straight line suddenly turns. Where
   // there is no room for that it becomes a circle step by step, so pills stay round and
@@ -78,59 +118,72 @@ float shape(vec2 at, vec4 b, vec4 m) {
   float half_ = min(b.z, b.w);
   float circle = max(min(m.x, half_), .5);
   float r = min(circle * 1.6, half_);
+  vec2 o = (rim + r) / r;
+  if (o.x <= 0. || o.y <= 0.) return rim.x > rim.y ? vec3(rim.x, side.x, 0.) : vec3(rim.y, 0., side.y);
   float k = 2. + 2. * clamp((r / circle - 1.) / .6, 0., 1.);
-  vec2 d = abs(q) - b.zw + r;
-  vec2 o = max(d, 0.) / r;
-  float far = pow(pow(o.x, k) + pow(o.y, k), 1. / k);
+  float far = max(pow(pow(o.x, k) + pow(o.y, k), 1. / k), .001);
+  vec2 steep = pow(o / far, vec2(k - 1.));
+  float long_ = length(steep);
   // Divided by how steep it is, so the glass edge is equally thick all around.
-  vec2 steep = far > .001 ? pow(o / far, vec2(k - 1.)) : vec2(1., 0.);
-  return min(max(d.x, d.y), 0.) + (d.x > 0. || d.y > 0. ? (far - 1.) * r / mix(1., length(steep), min(far, 1.)) : -r);
+  return vec3((far - 1.) * r / mix(1., long_, min(far, 1.)), side * steep / long_);
 }
 
-float join(float a, float b, float k) {
-  float h = max(k - abs(a - b), 0.) / k;
-  return min(a, b) - h * h * k * .25;
-}
-
-float all(vec2 at) {
-  float d = 1e4;
-  for (int i = 0; i < ${MAX}; i++) d = join(d, shape(at, box[i], more[i]), 16.);
+// All shapes together. Two that come close flow into each other.
+vec3 all(vec2 at) {
+  vec3 d = vec3(1e4, 0., 1.);
+  for (int i = 0; i < ${MAX}; i++) {
+    if (i >= count) break;
+    vec3 s = shape(at, box[i], more[i]);
+    float h = max(16. - abs(d.x - s.x), 0.) / 16.;
+    vec3 near = d.x < s.x ? d : s;
+    vec3 next = d.x < s.x ? s : d;
+    d = vec3(near.x - h * h * 4., mix(near.yz, next.yz, h * .5));
+  }
   return d;
 }
 
 void main() {
-  vec2 at = vec2(gl_FragCoord.x, size.y * scale - gl_FragCoord.y) / scale;
-  float d = all(at);
-  float below = all(at - vec2(0., 10.)); // its shadow falls down a little
-  vec3 c = wallpaper(at, 0.);
-  // A soft shadow in the colour of the sky, never grey.
-  vec3 shade = c * c * mix(vec3(.62), accent, .12);
-  c = mix(c, shade, .30 * exp(-max(below, 0.) / 13.) * step(0., d));
+  vec2 at = here();
+  vec3 edge = all(at);
+  float d = edge.x;
+  vec3 c = vec3(0.);
+  if (d > -1.) {
+    c = texture2D(sharp, spot(at)).rgb;
+    // A soft shadow in the colour of the sky, never grey. It falls down a little.
+    float below = d > 0. ? max(all(at - vec2(0., 10.)).x, 0.) : 0.;
+    vec3 shade = c * c * mix(vec3(.62), accent, .12);
+    c = mix(c, shade, .30 * exp(-below / 13.) * smoothstep(${PAD}., ${PAD - 22}., below) * step(0., d));
+  }
 
   if (d < 1.) {
-    float e = .75;
-    vec2 n = vec2(all(at + vec2(e, 0.)) - d, all(at + vec2(0., e)) - d);
-    n /= max(length(n), .0001);
+    vec2 n = edge.yz / max(length(edge.yz), .0001);
     float deep = max(0., -d);
     // The edge gathers the colours from far around it.
     float bend = mix(exp(-deep / 8.) * 110. + exp(-deep / 30.) * 26., exp(-deep / 9.) * 46. + exp(-deep / 34.) * 12., silk);
     float soft = smoothstep(0., 20., deep);
     vec2 to = at - n * bend;
-    vec3 g = vec3(wallpaper(to - n * bend * .12, soft).r, wallpaper(to, soft).g, wallpaper(to + n * bend * .12, soft).b);
+    vec3 g = texture2D(blurred, spot(to)).rgb;
+    if (soft < 1.) {
+      vec2 apart = n * bend * .12;
+      g = mix(vec3(texture2D(sharp, spot(to - apart)).r, texture2D(sharp, spot(to)).g, texture2D(sharp, spot(to + apart)).b), g, soft);
+    }
     vec3 night = mix(g * .66 + .035, g * 1.12, exp(-deep / 7.)); // darker behind white text
     g = mix(mix(g, vec3(1.), .66 - .34 * exp(-deep / 6.)), night, dark);
 
     // Light comes from the top left and leaves at the bottom right.
-    vec2 sun = normalize(vec2(-.5, -.86));
-    float facing = dot(n, sun);
-    float lip = exp(-deep * deep / 1.3);
-    g = mix(g, vec3(1.), lip * mix(.45 + .55 * abs(facing), .12 + .80 * pow(max(facing, 0.), 2.) + .34 * pow(max(-facing, 0.), 3.), dark));
-    g -= .055 * (1. - dark) * exp(-pow(deep - 3.2, 2.) / 5.) * (1. - .7 * max(facing, 0.));
+    vec2 sun = vec2(-.5025, -.8643);
+    if (deep < 12.) {
+      float facing = dot(n, sun);
+      float lip = exp(-deep * deep / 1.3);
+      g = mix(g, vec3(1.), lip * mix(.45 + .55 * abs(facing), .12 + .80 * pow(max(facing, 0.), 2.) + .34 * pow(max(-facing, 0.), 3.), dark));
+      g -= .055 * (1. - dark) * exp(-pow(deep - 3.2, 2.) / 5.) * (1. - .7 * max(facing, 0.));
+    }
 
     for (int i = 0; i < ${MAX}; i++) {
-      if (more[i].y < .5 || box[i].z < 1.) continue;
+      if (i != drop) continue;
       // A ball of coloured water: it gathers the light at the side it leaves.
-      float in_ = smoothstep(3., -3., shape(at, box[i], more[i]));
+      float in_ = smoothstep(3., -3., shape(at, box[i], more[i]).x);
+      if (in_ <= 0.) break;
       vec2 q = (at - box[i].xy) / box[i].zw;
       float far = min(dot(q, q), 1.);
       float up = dot(q, sun); // 1 where the light comes in
@@ -144,12 +197,11 @@ void main() {
       s.y += s.x * s.x * .55;
       w += .75 * smoothstep(1., .2, length(s / vec2(.32, .12)));
       g = mix(g, min(w, 1.), in_);
+      break;
     }
     c = mix(c, g, smoothstep(.6, -.6, d * min(scale, 1.5)));
   }
-  // A trace of grain, so wide soft colours show no steps.
-  c += (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - .5) / 160.;
-  gl_FragColor = vec4(c, 1.);
+  gl_FragColor = paint(c);
 }`;
 
 const rgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
@@ -157,32 +209,54 @@ const rgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 25
 export function createLiquid(canvas) {
   const gl = canvas.getContext('webgl', { alpha: false, antialias: false, powerPreference: 'low-power' });
   if (!gl) return null;
-  const program = gl.createProgram();
-  for (const [kind, text] of [[gl.VERTEX_SHADER, VERTEX], [gl.FRAGMENT_SHADER, FRAGMENT]]) {
-    const shader = gl.createShader(kind);
-    gl.shaderSource(shader, text);
-    gl.compileShader(shader);
-    if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) { console.warn(gl.getShaderInfoLog(shader)); return null; }
-    gl.attachShader(program, shader);
+  function build(text, names) {
+    const program = gl.createProgram();
+    for (const [kind, code] of [[gl.VERTEX_SHADER, FULL], [gl.FRAGMENT_SHADER, text]]) {
+      const shader = gl.createShader(kind);
+      gl.shaderSource(shader, code);
+      gl.compileShader(shader);
+      if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) { console.warn(gl.getShaderInfoLog(shader)); return null; }
+      gl.attachShader(program, shader);
+    }
+    gl.bindAttribLocation(program, 0, 'p');
+    gl.linkProgram(program);
+    if (!gl.getProgramParameter(program, gl.LINK_STATUS)) return null;
+    return { program, ...Object.fromEntries(names.map((n) => [n, gl.getUniformLocation(program, n)])) };
   }
-  gl.bindAttribLocation(program, 0, 'p');
-  gl.linkProgram(program);
-  if (!gl.getProgramParameter(program, gl.LINK_STATUS)) return null;
-  gl.useProgram(program);
+  const back = build(WALLPAPER, ['size', 'time', 'small', 'soft', 'sky', 'glow', 'silk', 'dark']);
+  const plain = build(PLAIN, ['size', 'scale', 'sharp']);
+  const glass = build(GLASS, ['size', 'scale', 'time', 'sharp', 'blurred', 'level', 'stir', 'accent', 'other', 'silk', 'dark', 'count', 'drop', 'box', 'more']);
+  if (!back || !plain || !glass) return null;
+  // First the whole screen, then a rectangle around every shape.
+  const corners = new Float32Array((MAX + 1) * 12);
+  corners.set([-1, -1, 1, -1, -1, 1, -1, 1, 1, -1, 1, 1]);
   gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
-  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+  gl.bufferData(gl.ARRAY_BUFFER, corners, gl.DYNAMIC_DRAW);
   gl.enableVertexAttribArray(0);
   gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
-  const at = (name) => gl.getUniformLocation(program, name);
-  const U = Object.fromEntries(['size', 'scale', 'time', 'level', 'stir', 'sky', 'glow', 'accent', 'other', 'silk', 'dark', 'box', 'more'].map((n) => [n, at(n)]));
+  gl.depthFunc(gl.LESS); // so that where rectangles overlap, every pixel is drawn once
+
+  // The wallpaper's pictures: one that is shown while the next one is being drawn.
+  function picture(filter) {
+    const texture = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, texture);
+    for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, filter], [gl.TEXTURE_MAG_FILTER, filter], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+    return { texture, target: gl.createFramebuffer(), w: 0, h: 0 };
+  }
+  const pictures = [0, 1].map(() => ({ sharp: picture(gl.LINEAR), blurred: picture(gl.LINEAR) }));
+  let shown = 0;
+  let strip = 0; // how much of the next one is done
+  let drawnAt = 0; // the clock when the next one was begun
+  let drawn = '';
 
   const shapes = new Map(); // name → { now, speed, goal, drop }
-  let detail = Math.min(devicePixelRatio || 1, 2);
+  let detail = Math.min(devicePixelRatio || 1, 1.75);
   let level = 0;
   let wantLevel = 0;
   let stir = 0;
   let wantStir = 0;
   let calm = false;
+  let changing = false; // the colours are
   let paint = null; // the colours now
   let wantPaint = null;
   let clock = 0;
@@ -194,7 +268,6 @@ export function createLiquid(canvas) {
   function fit() {
     canvas.width = Math.round(innerWidth * detail);
     canvas.height = Math.round(innerHeight * detail);
-    gl.viewport(0, 0, canvas.width, canvas.height);
     if (paint) draw();
     wake();
   }
@@ -245,46 +318,123 @@ export function createLiquid(canvas) {
     level += (wantLevel - level) * ease;
     stir += (wantStir - stir) * ease;
     const drift = calm ? 1 : 1 - Math.exp(-passed / 0.35);
-    paint = paint.map((v, i) => { const d = wantPaint[i] - v; if (Math.abs(d) > 0.004) moving = true; return v + d * drift; });
+    const before = paint;
+    paint = paint.map((v, i) => (Math.abs(wantPaint[i] - v) > 0.004 ? v + (wantPaint[i] - v) * drift : wantPaint[i]));
+    changing = paint.some((v, i) => v !== before[i]);
+    if (changing) moving = true;
     return moving || level > 0.01 || stir > 0.01;
   }
 
+  // Draws the next part of the wallpaper. It moves slowly, so it is spread over four frames.
+  function drawWallpaper() {
+    const silk = paint[30];
+    const fine = silk > 0.01 ? 0.8 : 0.2; // the folds have crisp edges, the sky has none
+    const kind = `${innerWidth} ${innerHeight} ${fine}`;
+    const whole = calm || changing || drawn !== kind;
+    if (whole) strip = 0;
+    if (!strip) drawnAt = clock;
+    const next = pictures[1 - shown];
+    gl.useProgram(back.program);
+    gl.uniform2f(back.size, innerWidth, innerHeight);
+    gl.uniform1f(back.time, drawnAt);
+    gl.uniform3fv(back.sky, new Float32Array(paint.slice(0, 12)));
+    gl.uniform4fv(back.glow, new Float32Array(paint.slice(12, 24)));
+    gl.uniform1f(back.silk, silk);
+    gl.uniform1f(back.dark, paint[31]);
+    for (const [to, share, soft] of silk > 0.01 ? [[next.sharp, fine, 0], [next.blurred, 0.4, 1]] : [[next.sharp, fine, 0]]) {
+      const w = Math.ceil((innerWidth + 2 * OVER) * share);
+      const h = Math.ceil((innerHeight + 2 * OVER) * share);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, to.target);
+      if (to.w !== w || to.h !== h) {
+        gl.bindTexture(gl.TEXTURE_2D, to.texture);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+        gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, to.texture, 0);
+        [to.w, to.h] = [w, h];
+      }
+      gl.viewport(0, 0, w, h);
+      gl.uniform2f(back.small, w, h);
+      gl.uniform1f(back.soft, soft);
+      if (!whole) {
+        const from = Math.floor(h * strip / 4);
+        gl.enable(gl.SCISSOR_TEST);
+        gl.scissor(0, from, w, Math.floor(h * (strip + 1) / 4) - from);
+      }
+      gl.drawArrays(gl.TRIANGLES, 0, 6);
+      gl.disable(gl.SCISSOR_TEST);
+    }
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    strip = whole ? 0 : (strip + 1) % 4;
+    if (!strip) { shown = 1 - shown; drawn = kind; }
+  }
+
   function draw() {
+    drawWallpaper();
     const box = new Float32Array(MAX * 4);
     const more = new Float32Array(MAX * 4);
-    let i = 0;
+    let count = 0;
+    let drop = -1;
     for (const s of shapes.values()) {
       const grow = s.drop ? 1 + level * 0.16 : 1;
-      box.set([s.now[0], s.now[1], s.now[2] * grow, s.now[3] * grow], i * 4);
-      more.set([s.now[4], s.drop ? 1 : 0, calm ? 0 : s.wobble, 0], i * 4);
-      i++;
+      const [x, y, w, h] = [s.now[0], s.now[1], s.now[2] * grow, s.now[3] * grow];
+      if (w < 0.5 || h < 0.5) continue;
+      if (s.drop) drop = count;
+      box.set([x, y, w, h], count * 4);
+      more.set([s.now[4], s.drop ? 1 : 0, calm ? 0 : s.wobble, 0], count * 4);
+      const pad = PAD + (s.drop ? 12 + s.wobble : 0);
+      const l = (x - w - pad) / innerWidth * 2 - 1;
+      const r = (x + w + pad) / innerWidth * 2 - 1;
+      const t = 1 - (y - h - pad) / innerHeight * 2;
+      const b = 1 - (y + h + pad + 10) / innerHeight * 2;
+      count++;
+      corners.set([l, b, r, b, l, t, l, t, r, b, r, t], count * 12);
     }
-    gl.uniform2f(U.size, innerWidth, innerHeight);
-    gl.uniform1f(U.scale, detail);
-    gl.uniform1f(U.time, clock);
-    gl.uniform1f(U.level, level);
-    gl.uniform1f(U.stir, stir);
-    gl.uniform3fv(U.sky, new Float32Array(paint.slice(0, 12)));
-    gl.uniform4fv(U.glow, new Float32Array(paint.slice(12, 24)));
-    gl.uniform3fv(U.accent, new Float32Array(paint.slice(24, 27)));
-    gl.uniform1f(U.silk, paint[30]);
-    gl.uniform1f(U.dark, paint[31]);
-    gl.uniform3fv(U.other, new Float32Array(paint.slice(27, 30)));
-    gl.uniform4fv(U.box, box);
-    gl.uniform4fv(U.more, more);
-    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.bufferSubData(gl.ARRAY_BUFFER, 0, corners);
+    const { sharp, blurred } = pictures[shown];
+    gl.activeTexture(gl.TEXTURE1);
+    gl.bindTexture(gl.TEXTURE_2D, (paint[30] > 0.01 ? blurred : sharp).texture);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, sharp.texture);
+    gl.viewport(0, 0, canvas.width, canvas.height);
+    gl.enable(gl.DEPTH_TEST);
+    gl.clear(gl.DEPTH_BUFFER_BIT);
+    if (count) {
+      gl.useProgram(glass.program);
+      gl.uniform2f(glass.size, innerWidth, innerHeight);
+      gl.uniform1f(glass.scale, detail);
+      gl.uniform1f(glass.time, clock);
+      gl.uniform1i(glass.sharp, 0);
+      gl.uniform1i(glass.blurred, 1);
+      gl.uniform1f(glass.level, level);
+      gl.uniform1f(glass.stir, stir);
+      gl.uniform3fv(glass.accent, new Float32Array(paint.slice(24, 27)));
+      gl.uniform3fv(glass.other, new Float32Array(paint.slice(27, 30)));
+      gl.uniform1f(glass.silk, paint[30]);
+      gl.uniform1f(glass.dark, paint[31]);
+      gl.uniform1i(glass.count, count);
+      gl.uniform1i(glass.drop, drop);
+      gl.uniform4fv(glass.box, box);
+      gl.uniform4fv(glass.more, more);
+      gl.drawArrays(gl.TRIANGLES, 6, count * 6);
+    }
+    gl.useProgram(plain.program);
+    gl.uniform2f(plain.size, innerWidth, innerHeight);
+    gl.uniform1f(plain.scale, detail);
+    gl.uniform1i(plain.sharp, 0);
+    gl.drawArrays(gl.TRIANGLES, 0, 6);
+    gl.disable(gl.DEPTH_TEST);
   }
 
   function run(now) {
     frame = 0;
     if (document.hidden || !paint) return;
     const since = now - last;
-    // While nothing happens the wallpaper drifts at a third of the speed, for the battery.
-    if (now > awake && since < 45) { frame = requestAnimationFrame(run); return; }
+    // The drop moves all the time. After half a minute without a touch it is drawn less often,
+    // for the battery.
+    if (now > awake + 30_000 && since < 30) { frame = requestAnimationFrame(run); return; }
     const passed = Math.min(0.1, since / 1000);
-    if (last && now < awake) {
+    if (last && since < 250) {
       // A slow phone gets fewer pixels, never fewer movements.
-      slow = slow * 0.92 + (since > 24 ? 1 : 0) * 0.08;
+      slow = slow * 0.92 + (since > 24 && now < awake + 30_000 ? 1 : 0) * 0.08;
       if (slow > 0.7 && detail > 0.8) { slow = 0; detail = Math.max(0.75, detail * 0.8); fit(); }
     }
     last = now;

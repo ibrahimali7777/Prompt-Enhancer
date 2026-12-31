@@ -109,7 +109,7 @@ function icon(node, name) {
   if (use.getAttribute('href') === `#i-${name}`) return;
   use.setAttribute('href', `#i-${name}`);
   if (!root.classList.contains('calm')) {
-    use.parentNode.animate([{ transform: 'scale(.3) rotate(-50deg)', opacity: 0, filter: 'blur(6px)' }, { transform: 'none', opacity: 1, filter: 'none' }], { duration: 420, easing: 'cubic-bezier(.2, 1.4, .4, 1)' });
+    use.parentNode.animate([{ transform: 'scale(.3) rotate(-50deg)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 420, easing: 'cubic-bezier(.2, 1.4, .4, 1)' });
   }
 }
 
